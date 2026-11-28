@@ -393,8 +393,9 @@ namespace edworld
     std::atomic<hook::slot_class_e> context_slots_class{hook::slot_class_e::ours};
     std::atomic<hook::table_class_e> context_table_class{hook::table_class_e::ours};
     ///\brief D5's next look and its entry, one at a time: with the multithread protection on from the start the game
-    /// may call its immediate context from more than one thread
-    std::atomic<LONGLONG> context_next_look_qpc{};
+    /// may call its immediate context from more than one thread. The time in GetTickCount64's ms: a read of the shared
+    /// page on every call, where QueryPerformanceCounter is a call into Wine's unix side (~50 ns, 2026-11-28)
+    std::atomic<ULONGLONG> context_next_look_ms{};
     std::atomic<bool> context_looking{};
 
     ///\brief from a context hook: a call of the list's entry `at` counted for the census' hooks not called, the attached
@@ -452,19 +453,19 @@ namespace edworld
       {
       if(self != immediate.load(std::memory_order_relaxed) or hooks_off())
         return;
-      LONGLONG const now{qpc_now()};
-      if(now < context_next_look_qpc.load(std::memory_order_relaxed))
+      ULONGLONG const now{GetTickCount64()};
+      if(now < context_next_look_ms.load(std::memory_order_relaxed))
         return;
       bool idle{};
       if(not context_looking.compare_exchange_strong(idle, true, std::memory_order_acquire, std::memory_order_relaxed))
         return;
       // another thread may have looked and moved the time between the first read and the entry
-      if(now < context_next_look_qpc.load(std::memory_order_relaxed))
+      if(now < context_next_look_ms.load(std::memory_order_relaxed))
         {
         context_looking.store(false, std::memory_order_release);
         return;
         }
-      context_next_look_qpc.store(now + qpc_frequency, std::memory_order_relaxed);
+      context_next_look_ms.store(now + 1000, std::memory_order_relaxed);
       hook_work([] { look_at_context(); }, no_handler);
       context_looking.store(false, std::memory_order_release);
       }

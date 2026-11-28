@@ -27,7 +27,8 @@
   context pointed at the runtime's table again, or the protection turned on in the session turns edworld off for the
   session (`context: ...; edworld off for the session, the game's calls pass`, its hooks pass as with `edworld_eht`
   refused); a hook covered by another, another hook's table or a plugin above with a table of its own is told at its
-  change and edworld goes on. The protection on from the start is told and left so.
+  change and edworld goes on. The protection on from the start is told and left so. The once-a-second time is kept by
+  the tick count (a read of a shared page, ~16 ms steps), so a draw reads no high-resolution clock for it.
 - The census adds the way and the classes of the last look, and edworld's hooks not called for 60 s or longer while
   the game's context drew.
 
