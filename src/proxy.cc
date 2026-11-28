@@ -168,7 +168,8 @@ namespace
   BOOL CALLBACK init_callback(PINIT_ONCE, PVOID, PVOID *)
     {
     game_started.store(true, std::memory_order_release);
-    // the strings here may throw (out of memory): caught, so the game goes on, with the defaults and the next d3d11
+    // the strings here may throw (out of memory): caught, so the game goes on with the next d3d11; the settings on the
+    // defaults when start_settings ran, else not ready and nothing hooked (settings_ready)
     try
       {
       open_log_and_ini_once();

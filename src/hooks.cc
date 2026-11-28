@@ -5942,13 +5942,13 @@ namespace edworld
       orig_draw_indexed_instanced(self, index_count, instance_count, start_index, base_vertex, start_instance);
       // the immediate context first: a deferred one may draw on another thread, which reads neither current_shell
       // (the immediate context's) nor a live setting (the render thread's, ini/live.h). The live settings taken once
-      // here and handed down to all that reads them below
-      if(self == immediate.load(std::memory_order_relaxed))
+      // here, only for the shell's draw that reads them, and handed down to all that reads them below
+      if(self == immediate.load(std::memory_order_relaxed) and current_shell and not hooks_off())
         {
         settings_t const & live{acquire_settings()};
-        if(current_shell and atmo_period_s(live) and not hooks_off())
+        if(atmo_period_s(live))
           guarded_atmo(self, live);
-        if(current_shell and start_fields().clouds and not hooks_off())
+        if(start_fields().clouds and not hooks_off())
           guarded_clouds(self, live, index_count, instance_count, start_index, base_vertex, start_instance);
         }
       if(self == immediate.load(std::memory_order_relaxed) and full_after_draw)

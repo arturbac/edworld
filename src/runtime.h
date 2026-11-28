@@ -418,19 +418,21 @@ namespace edworld
     std::uint32_t compass_colour_top{0x7ab8e0u};
     };
 
-  ///\brief the settings started (start_settings): false only when not even the defaults could be (no memory at the
-  /// game's start), and then for the whole session. What reads the settings outside the hooks asks it first; the hooks
-  /// and threads exist only when it is true (attach_to_device)
+  ///\brief the settings started (start_settings): false only when not even the defaults could be, or the start ran out
+  /// of memory before them (the log's folder, the header's text), and then for the whole session. What reads the
+  /// settings outside the hooks asks it first; the hooks and threads exist only when it is true (attach_to_device)
   [[nodiscard]]
   auto settings_ready() noexcept -> bool;
-  ///\brief the live settings (edplugin_common's live3_settings_t): taken once at the entry of the draw hook on the
-  /// render thread - the newest the producer published, else the ones taken before - and handed down to what reads
-  /// them; valid to the next take. On the render thread only, under the hooks
+  ///\brief the live settings (edplugin_common's live3_settings_t): taken once in the draw hook at the draw of the
+  /// atmosphere's shell on the render thread - the newest the producer published, else the ones taken before - and
+  /// handed down to what reads them; valid to the next take. On the render thread only, under the hooks
+  [[nodiscard]]
   auto acquire_settings() noexcept -> settings_t const &;
   ///\brief the start-only settings, from any thread, once settings_ready(); their live fields keep their start values
   auto start_fields() noexcept -> settings_t const &;
   ///\brief the generation of the live settings acquire_settings() took last (one more at each publication by
-  /// refresh_live_settings, 0 before): a key of what was drawn from them. On the render thread
+  /// refresh_live_settings, 0 before), changed at the take after a publication: a key of what was drawn from them.
+  /// From any thread (an atomic, relaxed)
   auto settings_generation() noexcept -> std::uint32_t;
   ///\brief the start's part of the ini, after log_open: made if there is none, every setting it does not name yet
   /// added as a comment with the value edworld runs on (a line already there, comment or not, stays as it is); then

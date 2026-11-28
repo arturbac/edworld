@@ -11,7 +11,9 @@
 - The settings in edplugin_common's `live3_settings_t` (edplugin_common ee4f2cf), made once at the start behind a
   pointer, with a copy of their own for the start-only fields; nothing drawn changes. A start that fails (no memory)
   runs on the defaults as before, now with the log's folder as `dir`; when not even the defaults can be made, edworld
-  hooks nothing that session and the log says so.
+  hooks nothing that session and the log says so. A start out of memory before the settings (the log's folder, the
+  header's text) hooks nothing that session too (before: the defaults). The live settings are taken only at the draw of the atmosphere's
+  shell, the one that reads them.
 
 ## 1.3.0-beta.1
 
