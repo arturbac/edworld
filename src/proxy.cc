@@ -84,7 +84,8 @@ namespace
 
   auto chain_next() -> void
     {
-    std::wstring path{edworld::start_fields().next};
+    // without the settings (no memory at the start) the default: no next set
+    std::wstring path{edworld::settings_ready() ? edworld::start_fields().next : std::wstring{}};
     // under edloader the way on is always edloader's list; a player has nothing to set for it
     if(path.empty() and GetEnvironmentVariableW(edplugin_common::edloader_config_dir_variable, nullptr, 0) != 0)
       path = L"d3d11.dll";
@@ -368,6 +369,11 @@ namespace
   auto find_creator() noexcept -> creator_t
     {
     creator_t c{};
+    // without the settings (no memory at the start) the default list
+    std::wstring_view const pass{
+      edworld::settings_ready() ? std::wstring_view{edworld::start_fields().creator_pass}
+                                : edplugin_common::default_pass_modules
+    };
     void * frames[48]{};
     USHORT const n{RtlCaptureStackBackTrace(1, static_cast<DWORD>(std::size(frames)), frames, nullptr)};
     for(USHORT i{}; i != n; ++i)
@@ -383,7 +389,7 @@ namespace
         return c;
       std::wstring_view const folder{folder_of(path)};
       // a dll's file name (no folder) among creator_pass's names by commas, without regard to case (edplugin_common)
-      if(edplugin_common::passed_over(std::wstring_view{path}.substr(folder.size()), edworld::start_fields().creator_pass))
+      if(edplugin_common::passed_over(std::wstring_view{path}.substr(folder.size()), pass))
         {
         if(not c.passed[0])
           WideCharToMultiByte(CP_UTF8, 0, path + folder.size(), -1, c.passed, sizeof c.passed - 1, nullptr, nullptr);

@@ -418,17 +418,24 @@ namespace edworld
     std::uint32_t compass_colour_top{0x7ab8e0u};
     };
 
-  ///\brief the settings in use (edplugin_common's live.h), for the live ones: taken once at the entry of the draw hook
-  /// on the render thread, which publishes them (refresh_live_settings), and handed down to what reads them
-  auto settings() noexcept -> settings_t const &;
-  ///\brief the start-only settings, from any thread; their live fields are not to be read here
+  ///\brief the settings started (start_settings): false only when not even the defaults could be (no memory at the
+  /// game's start), and then for the whole session. What reads the settings outside the hooks asks it first; the hooks
+  /// and threads exist only when it is true (attach_to_device)
+  [[nodiscard]]
+  auto settings_ready() noexcept -> bool;
+  ///\brief the live settings (edplugin_common's live3_settings_t): taken once at the entry of the draw hook on the
+  /// render thread - the newest the producer published, else the ones taken before - and handed down to what reads
+  /// them; valid to the next take. On the render thread only, under the hooks
+  auto acquire_settings() noexcept -> settings_t const &;
+  ///\brief the start-only settings, from any thread, once settings_ready(); their live fields keep their start values
   auto start_fields() noexcept -> settings_t const &;
-  ///\brief one more at each change of the live settings (refresh_live_settings): a key of what was drawn from them
-  /// (the two copies take turns, so their address comes back). On the render thread, as the live settings
+  ///\brief the generation of the live settings acquire_settings() took last (one more at each publication by
+  /// refresh_live_settings, 0 before): a key of what was drawn from them. On the render thread
   auto settings_generation() noexcept -> std::uint32_t;
   ///\brief the start's part of the ini, after log_open: made if there is none, every setting it does not name yet
   /// added as a comment with the value edworld runs on (a line already there, comment or not, stays as it is); then
-  /// read, the notes logged, the settings started with `dir` = output_dir. A failure is logged, the defaults
+  /// read, the notes logged, the settings started with `dir` = output_dir. A failure is logged and the defaults
+  /// started instead (with `dir`); when they fail too the settings stay not ready (settings_ready)
   auto start_settings(std::wstring const & config_dir, std::wstring const & output_dir) noexcept -> void;
   ///\brief the settings the table marks live (settings_log.cc keys; doc/settings.md lists them) read again from the ini
   /// when it changed - looked at most once a second, from the render thread while it draws the clouds

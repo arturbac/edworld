@@ -306,9 +306,12 @@ namespace edworld
       "; A line left as a comment follows edworld's default.\n"sv,
       "; Settings this file did not name yet, added by edworld.\n"sv};
 
-    // the settings as the game's threads see them: the start-only ones from any thread, the live ones (and the
-    // generation) on the render thread, which reads the ini again while it draws the clouds (refresh_live_settings)
-    edplugin_common::live_settings_t<settings_t> live;
+    // the settings as the game's threads see them: the start-only ones from any thread, the live ones on the render
+    // thread, which reads the ini again while it draws the clouds (refresh_live_settings). Made once, never deleted;
+    // nullptr until start_settings stores it, and for the session when not even the defaults could be started
+    constinit std::atomic<edplugin_common::live3_settings_t<settings_t> *> live{nullptr};
+    // the generation of the slot the render thread took last (acquire_settings)
+    constinit std::atomic<std::uint32_t> taken_generation{};
     edplugin_common::ini_watch_t ini_watch;
     edplugin_common::ini_told_t told;
 
@@ -370,14 +373,41 @@ namespace edworld
 
     ///\brief the values held to their ranges after a read (the table's "(clamped)" of the clouds and the aurora)
     auto clamp(settings_t & s) noexcept -> void { clouds_settings_held(s); }
+
+    ///\brief live3_settings_t's lines (a live setting or a take on a thread other than the render one) to the log
+    auto told_by_live(std::string_view line) noexcept -> void { log_line("{}", line); }
+
+    ///\brief after a failed start: the defaults with `dir` = output_dir, as a read without the file gives; when they
+    /// fail too (no memory) the settings stay not ready and nothing is hooked this session (attach_to_device)
+    auto start_defaults(std::wstring const & output_dir) noexcept -> void
+      {
+      if(live.load(std::memory_order_relaxed) != nullptr)
+        return;
+      try
+        {
+        settings_t s{};
+        s.dir = output_dir;
+        edplugin_common::live3_start(live, s, told_by_live);
+        }
+      catch(...)
+        {
+        log_line("settings: not even the defaults started (no memory); nothing is hooked this session");
+        }
+      }
     }  // namespace
 
-  auto settings() noexcept -> settings_t const & { return live.get(); }
+  auto settings_ready() noexcept -> bool { return live.load(std::memory_order_acquire) != nullptr; }
 
-  // the slot in use for now; edplugin_common's live3_settings_t gives a copy of its own to the start-only fields
-  auto start_fields() noexcept -> settings_t const & { return live.get(); }
+  auto acquire_settings() noexcept -> settings_t const &
+    {
+    auto const & slot{live.load(std::memory_order_acquire)->acquire()};
+    taken_generation.store(slot.generation, std::memory_order_relaxed);
+    return slot.settings;
+    }
 
-  auto settings_generation() noexcept -> std::uint32_t { return live.slot().generation; }
+  auto start_fields() noexcept -> settings_t const & { return live.load(std::memory_order_acquire)->start_fields(); }
+
+  auto settings_generation() noexcept -> std::uint32_t { return taken_generation.load(std::memory_order_relaxed); }
 
   auto start_settings(std::wstring const & config_dir, std::wstring const & output_dir) noexcept -> void
     {
@@ -395,15 +425,17 @@ namespace edworld
       if(read_into(s, read))
         log_notes(read.notes);
       clamp(s);
-      live.start(s);
+      edplugin_common::live3_start(live, s, told_by_live);
       }
     catch(std::exception const & e)
       {
       log_line("settings: the ini not read: {}; the defaults", e.what());
+      start_defaults(output_dir);
       }
     catch(...)
       {
       log_line("settings: the ini not read; the defaults");
+      start_defaults(output_dir);
       }
     }
 
@@ -422,22 +454,24 @@ namespace edworld
         case edplugin_common::ini_look_e::same:
           return;
         }
+      settings_t const & at_start{start_fields()};
       settings_t s{};
-      s.dir = settings().dir;
+      s.dir = at_start.dir;
       edplugin_common::ini_read_t read;
       if(not read_into(s, read))
         return;
       clamp(s);
-      edplugin_common::at_start_changes(table, s, read, settings(), told, read.notes);
+      edplugin_common::at_start_changes(table, s, read, at_start, told, read.notes);
       log_notes(read.notes);
-      live.publish(s, table);
+      live.load(std::memory_order_acquire)->publish(s, table);
+      // the live rows as published: publish copies exactly these fields of `s`
       std::string values;
       for(setting_t const & row: rows)
         {
         if(row.read != r::live)
           continue;
         ((values += values.empty() ? "" : ", ") += row.name) += ' ';
-        values += edplugin_common::ini_value_text(settings(), row.field);
+        values += edplugin_common::ini_value_text(s, row.field);
         }
       log_line("settings: read again: {}", values);
       }

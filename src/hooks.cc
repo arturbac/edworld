@@ -5945,7 +5945,7 @@ namespace edworld
       // here and handed down to all that reads them below
       if(self == immediate.load(std::memory_order_relaxed))
         {
-        settings_t const & live{settings()};
+        settings_t const & live{acquire_settings()};
         if(current_shell and atmo_period_s(live) and not hooks_off())
           guarded_atmo(self, live);
         if(current_shell and start_fields().clouds and not hooks_off())
@@ -6141,6 +6141,15 @@ namespace edworld
       if(expected != dev)
         log_line("attach: device {} is a second device of the game; not followed, edworld stays with the first ({})",
                  static_cast<void const *>(static_cast<void *>(dev)), static_cast<void const *>(static_cast<void *>(expected)));
+      return;
+      }
+    // every hook and thread below reads the settings: none of them without (no memory at the game's start)
+    if(not settings_ready())
+      {
+      log_line(
+        "attach: device {} not followed: the settings were not started; nothing is hooked this session",
+        static_cast<void const *>(dev)
+      );
       return;
       }
     ID3D11DeviceContext * ctx{};
