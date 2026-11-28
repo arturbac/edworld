@@ -14,6 +14,22 @@
   hooks nothing that session and the log says so. A start out of memory before the settings (the log's folder, the
   header's text) hooks nothing that session too (before: the defaults). The live settings are taken only at the draw of the atmosphere's
   shell, the one that reads them.
+- The game's context hooked by edplugin_common's module hook (cf0e143) instead of edworld's own table code: the way
+  by the library's rule and `context_hook` (a table of edworld's own for the runtime's own context, in place on a
+  wrapper's table such as 3Dmigoto's, on a table another plugin made with edplugin_common, on a table whose first
+  entries lead mostly to no module and on a table of unknown kind or end), the table's reading said once by the
+  library's `context:` lines; the device's creation slots written by its `patch_slots`. A call of a context other than
+  the one attached (a second device's, a deferred one's on a shared table) and every call before the whole list is in
+  only pass, counted by the census.
+- D5: once a second, in the VSSetShader hook and the draw hooks of the game's context (one look at a time, the first
+  call past the second; a draw sees VSSetShader's hook taken without a call of VSSetShader), edworld looks at its
+  hooks and the multithread protection: a hook taken (its original or the runtime's entry back in the slot), the
+  context pointed at the runtime's table again, or the protection turned on in the session turns edworld off for the
+  session (`context: ...; edworld off for the session, the game's calls pass`, its hooks pass as with `edworld_eht`
+  refused); a hook covered by another, another hook's table or a plugin above with a table of its own is told at its
+  change and edworld goes on. The protection on from the start is told and left so.
+- The census adds the way and the classes of the last look, and edworld's hooks not called for 60 s or longer while
+  the game's context drew.
 
 ## 1.3.0-beta.1
 

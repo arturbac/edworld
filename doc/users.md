@@ -248,6 +248,13 @@ edloader, `edworld.dll` (or `edworld_eht.dll`) best stands before EDHM in `edloa
 hooks are still in place (`draw hooks in place`, or which dll took them). No draws seen, or hooks taken, means
 edworld sees nothing of the game: the navballs, the panel and the clouds stay away.
 
+Once a second edworld looks at its hooks on the game's context. When one is taken away (by Direct3D itself or by
+another mod) or the multithread protection is turned on while the game runs, a line `context: ...; edworld off for
+the session, the game's calls pass` says why, and edworld draws nothing more until the game starts again; the game
+goes on as without it. A protection on from the start is only said (`context: the multithread protection is on at
+the start`). A line `context: its hooks covered by another hook`, `... another hook's table` or `... a plugin above
+with a table of its own` only says that another mod hooks the same calls; edworld goes on.
+
 ### Testing the navballs
 
 For each ship you fly with edworld, open an [issue](https://github.com/arturbac/edworld/issues) with the ship's

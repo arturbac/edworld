@@ -96,6 +96,52 @@ second_device_case() {  # $1 = edworld | edworld_eht; a second device of the gam
   ini_check "a second device not followed, the log says so" $?
   set -e
 }
+context_case() {  # $1 = edworld | edworld_eht; the game's context by edplugin_common: in place asked, D5 and D3
+  set +e
+  printf 'context_hook = 1\r\n' > "$1.ini"
+  ini_run
+  grep -q 'context: in place (rule context_hook = 1); its table at ' "$1.log" \
+    && grep -q 'context: in place, 8 hooks written, 0 already ours, 0 read back as another' "$1.log" \
+    && ! grep -q 'edworld off for the session' "$1.log"
+  ini_check "context_hook = 1: the context's hooks in place" $?
+  # a wrapper below edworld (fake_next.dll keeps the context on a copy of its table in its own image, as 3Dmigoto does)
+  printf 'next = fake_next.dll\r\n' > "$1.ini"
+  EDWORLD_TEST_WRAP=149 ini_run
+  grep -q 'context: in place (rule 2: another module.s image); its table at .*, module fake_next.dll (another module)' "$1.log" \
+    && grep -q 'context: in place, 8 hooks written, 0 already ours, 0 read back as another' "$1.log" \
+    && ! grep -q 'edworld off for the session' "$1.log"
+  ini_check "a wrapper's table in its own image: the context's hooks in place on it" $?
+  # the same wrapper's table of 60 entries with context_hook = 2: shorter than the interfaces the context answers need
+  printf 'next = fake_next.dll\r\ncontext_hook = 2\r\n' > "$1.ini"
+  EDWORLD_TEST_WRAP=60 ini_run
+  grep -q 'context: in place (rule 5: too short for the interfaces it answers); its table at .*; 60 entries; contract ' "$1.log" \
+    && grep -q 'context: in place, 8 hooks written, 0 already ours, 0 read back as another' "$1.log"
+  ini_check "a table too short for a table of edworld's own (context_hook = 2): in place" $?
+  : > "$1.ini"
+  EDWORLD_TEST_TAKE=1 ini_run
+  local above off
+  above=$(grep -n "context: its hooks ours (slot [0-9]*, entry 0x[0-9a-f]*), the object's table a plugin above with a table of its own" "$1.log" | head -n 1 | cut -d: -f1)
+  off=$(grep -n "context: its hooks taken by the runtime (slot 12, entry 0x[0-9a-f]*), the object's table ours" "$1.log" | head -n 1 | cut -d: -f1)
+  [[ -n $above && -n $off && $above -lt $off ]] \
+    && grep -q 'context: a hook of the context taken; edworld off for the session, the game.s calls pass' "$1.log" \
+    && [[ $(grep -c 'edworld off for the session' "$1.log") -eq 1 ]]
+  ini_check "D5: a plugin above said, edworld goes on; the runtime's entry over a hook turns edworld off once" $?
+  # D5 from the draws, VSSetShader not called: its slot covered by another module's function, then the runtime's entry
+  : > "$1.ini"
+  EDWORLD_TEST_TAKE=draw ini_run
+  local covered taken
+  covered=$(grep -n "context: its hooks covered by another hook (slot 11, entry 0x[0-9a-f]*), the object's table ours" "$1.log" | head -n 1 | cut -d: -f1)
+  taken=$(grep -n "context: its hooks taken by the runtime (slot 11, entry 0x[0-9a-f]*), the object's table ours" "$1.log" | head -n 1 | cut -d: -f1)
+  [[ -n $covered && -n $taken && $covered -lt $taken ]] \
+    && grep -q 'context: a hook of the context taken; edworld off for the session, the game.s calls pass' "$1.log" \
+    && [[ $(grep -c 'edworld off for the session' "$1.log") -eq 1 ]]
+  ini_check "D5 from a draw: VSSetShader covered said, edworld goes on; the runtime's entry in it turns edworld off once" $?
+  # under wine the multithread protection is on from the start: said at the attach, edworld goes on
+  grep -q 'context: the multithread protection is on at the start' "$1.log" \
+    && ! grep -q 'the multithread protection turned on' "$1.log"
+  ini_check "the multithread protection on from the start: said, no turn off" $?
+  set -e
+}
 chain_case() {  # $1 = edworld | edworld_eht; a 3Dmigoto (by its version resource) before edworld in the chain
   set +e
   : > "$1.ini"
@@ -152,6 +198,7 @@ run_variant() {  # $1 = edworld | edworld_eht; sets rc on failure
   creator_case "$V"
   fault_case "$V"
   second_device_case "$V"
+  context_case "$V"
   chain_case "$V"
   popd >/dev/null
 }

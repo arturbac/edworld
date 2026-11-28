@@ -4,7 +4,7 @@
 // Built once per variant: EDWORLD_EHT = the edworld_eht build (EHT's target read, panels published).
 #include <windows.h>
 
-#include <d3d11.h>
+#include <d3d11_1.h>
 
 #include <algorithm>
 #include <cmath>
@@ -658,6 +658,18 @@ namespace
     {
     InterlockedIncrement(&relaid_calls);
     runtime_draw_indexed_instanced(c, n, i, s, b, f);
+    }
+
+  using relaid_set_constant_buffers1_fn
+    = void(STDMETHODCALLTYPE *)(ID3D11DeviceContext1 *, UINT, UINT, ID3D11Buffer * const *, UINT const *, UINT const *);
+  relaid_set_constant_buffers1_fn runtime_ps_set_constant_buffers1{};
+  LONG relaid_cb1{};
+
+  void STDMETHODCALLTYPE relaid_ps_set_constant_buffers1(ID3D11DeviceContext1 * c, UINT s, UINT n, ID3D11Buffer * const * b,
+                                                         UINT const * f, UINT const * k)
+    {
+    InterlockedIncrement(&relaid_cb1);
+    runtime_ps_set_constant_buffers1(c, s, n, b, f, k);
     }
 
   auto relay_slot(void ** table, int slot, void * stand_in, void ** was) -> bool
@@ -2036,6 +2048,67 @@ int main()
       D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &second, nullptr, nullptr);
     if(second)
       second->Release();
+    // tools/test.sh: D5 on the game's context (edworld's look at its hooks, at most once a second in VSSetShader and the
+    // draws): a plugin above it on a table of its own (edworld's hooks copied into it) is said and edworld goes on; the
+    // runtime's entry written over edworld's hook in its table turns edworld off (D3)
+    if(device and GetEnvironmentVariableW(L"EDWORLD_TEST_TAKE", nullptr, 0))
+      {
+      ID3D11DeviceContext * c{};
+      device->GetImmediateContext(&c);
+      wchar_t sys[MAX_PATH]{};
+      GetSystemDirectoryW(sys, MAX_PATH);
+      HMODULE const system_d3d11{LoadLibraryW((std::wstring{sys} + L"\\d3d11.dll").c_str())};
+      auto const system_create{
+        system_d3d11 ? reinterpret_cast<decltype(&D3D11CreateDevice)>(GetProcAddress(system_d3d11, "D3D11CreateDevice")) : nullptr};
+      ID3D11Device * bare_dev{};
+      ID3D11DeviceContext * bare_ctx{};
+      if(system_create)
+        system_create(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &bare_dev, nullptr, &bare_ctx);
+      if(not c or not bare_ctx)
+        return 4;
+      auto const look{[&]
+                      {
+                        Sleep(1100);
+                        c->VSSetShader(nullptr, nullptr, 0);
+                      }};
+      look();
+      void ** const own{*reinterpret_cast<void ***>(c)};
+      if(own == *reinterpret_cast<void ***>(bare_ctx))
+        return 5;  // in place on the runtime's table: nothing of it written here
+      // EDWORLD_TEST_TAKE=draw: D5 from a draw, VSSetShader never called again. Its slot (11) covered by a function of
+      // another module that calls no further (kernel32's GetTickCount, never called here) is said and edworld goes
+      // on; the runtime's entry in it turns edworld off at the next draw
+      if(wchar_t how[8]{}; GetEnvironmentVariableW(L"EDWORLD_TEST_TAKE", how, 8) and std::wstring_view{how} == L"draw")
+        {
+        auto const draw_look{[&]
+                             {
+                               Sleep(1100);
+                               c->Draw(0, 0);
+                             }};
+        void * const other{reinterpret_cast<void *>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "GetTickCount"))};
+        if(not other)
+          return 6;  // a null entry would be classed covered too
+        own[11] = other;
+        draw_look();
+        own[11] = (*reinterpret_cast<void ***>(bare_ctx))[11];  // VSSetShader: the runtime's entry over edworld's hook
+        draw_look();
+        bare_ctx->Release();
+        bare_dev->Release();
+        c->Release();
+        device->Release();
+        return 0;
+        }
+      // the copy: the two words before entry 0 and the 115 entries of ID3D11DeviceContext, as a plugin above takes them
+      std::vector<void *> above(own - 2, own + 115);
+      *reinterpret_cast<void ***>(c) = above.data() + 2;
+      look();
+      *reinterpret_cast<void ***>(c) = own;
+      own[12] = (*reinterpret_cast<void ***>(bare_ctx))[12];  // DrawIndexed: the runtime's entry over edworld's hook
+      look();
+      bare_ctx->Release();
+      bare_dev->Release();
+      c->Release();
+      }
     if(device)
       device->Release();
     return 0;
@@ -2240,6 +2313,18 @@ int main()
           and relay_slot(runtime_table, 20, reinterpret_cast<void *>(&relaid_draw_indexed_instanced),
                          reinterpret_cast<void **>(&runtime_draw_indexed_instanced)),
         "the runtime's table re-pointed (DrawIndexed, DrawIndexedInstanced)");
+  // the methods past ID3D11DeviceContext (ID3D11DeviceContext1's from slot 115) go through the stubs of edworld's
+  // table too: slot 123 (PSSetConstantBuffers1) re-pointed in the runtime's table and called on the game's context
+  ID3D11DeviceContext1 * ctx1{};
+  if(FAILED(ctx->QueryInterface(__uuidof(ID3D11DeviceContext1), reinterpret_cast<void **>(&ctx1))))
+    ctx1 = nullptr;
+  check(ctx1 == static_cast<void *>(ctx), "the game's context answers ID3D11DeviceContext1 as itself");
+  if(runtime_table and ctx1 == static_cast<void *>(ctx)
+     and relay_slot(runtime_table, 123, reinterpret_cast<void *>(&relaid_ps_set_constant_buffers1),
+                    reinterpret_cast<void **>(&runtime_ps_set_constant_buffers1)))
+    ctx1->PSSetConstantBuffers1(0, 0, nullptr, nullptr, nullptr);
+  if(ctx1)
+    ctx1->Release();
   }
 
   ID3D11VertexShader * panel_vs{};
@@ -2529,17 +2614,23 @@ int main()
   // the test's state fits edworld's own draws (fits.h): none of them may be off by the rules
   check(log_text.find("not drawn while") == std::string::npos and log_text.find("patch: a surface in format") == std::string::npos,
         "edworld's own draws fit the test's state (none off by fits.h)");
-  check(log_text.find("context: a table of edworld's own") != std::string::npos, "the log says the context is on edworld's table");
-  // the diagnosis of hooks on Windows: where the context's table lies and which interfaces come at its pointer, said once
-  // in this session (runs started within one second share a log: the last one cannot be set aside under the same name)
+  check(log_text.find("context: on a table of our own (") != std::string::npos, "the log says the context is on edworld's table");
+  // edplugin_common's reading of the context's table: where it lies, the interfaces the object answers and the way
+  // picked, said once in this session (runs started within one second share a log: the last one cannot be set aside
+  // under the same name)
   std::size_t const session_at{log_text.rfind(", read-only d3d11 observer")};
   check(session_at != std::string::npos, "the log has the session's header line");
   std::string_view const session{session_at == std::string::npos ? std::string_view{log_text}
                                                                    : std::string_view{log_text}.substr(session_at)};
-  check(session.find("context: its table at ") != std::string_view::npos and session.find(" memory, protection 0x") != std::string_view::npos
-          and session.find("context: its interfaces - ID3D11DeviceContext1 ") != std::string_view::npos
-          and session.find("context: its table at ") == session.rfind("context: its table at "),
-        "the log says once in this session where the context's table lies and its interfaces");
+  check(session.find("context: a table of our own (rule 4 and 5 hold); its table at ") != std::string_view::npos
+          and session.find(" as itself, so at least ") != std::string_view::npos
+          and session.find("; its table at ") == session.rfind("; its table at "),
+        "the log says once in this session where the context's table lies, its interfaces and the way");
+  // under wine the protection is on from the start and stays so: told, no D3 (only its turning on is one)
+  check(session.find("context: the multithread protection is on at the start") != std::string_view::npos
+          and session.find("edworld off for the session") == std::string_view::npos,
+        "the multithread protection told at the start, edworld not turned off");
+  check(relaid_cb1 > 0, "a method of ID3D11DeviceContext1 (slot 123) reached the runtime's entry through edworld's table");
   check(log_text.find("asked by test_foreign.dll from outside the game's folder: not followed") != std::string::npos,
         "an overlay's device from another folder is not followed");
   check(log_text.find("asked by test_app.exe") != std::string::npos, "the game's device is asked by the exe");

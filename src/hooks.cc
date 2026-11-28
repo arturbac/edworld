@@ -30,6 +30,10 @@
 #include "shader_catalog.h"
 
 #include <edplugin_common/dxgi/device_removed.h>
+#include <edplugin_common/hook/context.h>
+#include <edplugin_common/hook/multithread.h>
+#include <edplugin_common/hook/slot.h>
+#include <edplugin_common/hook/watch.h>
 
 #include <d3d11_1.h>
 #include <d3d11_4.h>
@@ -44,6 +48,7 @@
 #include <exception>
 #include <iterator>
 #include <string>
+#include <type_traits>
 #include <vector>
 #include "clouds3d_ps.h"
 #include "clouds3d_vs.h"
@@ -346,276 +351,122 @@ namespace edworld
       return static_cast<std::int64_t>(u.QuadPart / 10000ull) - 11644473600000ll;
       }
 
-    auto patch_slot(void * object, int slot, void * hook, void ** original) noexcept -> bool
+    namespace hook = edplugin_common::hook;
+
+    ///\brief one slot of a device's table (the creations' slots) in place, by edplugin_common's patch_slots (its page
+    /// made writable_like() and given back); a slot already holding `replacement` keeps its first original
+    auto patch_slot(void * object, int slot, void * replacement, void ** original) noexcept -> bool
       {
       void ** const table{*static_cast<void ***>(object)};
-      if(table[slot] == hook)
-        return true;  // a second device of the same class: already ours, keep the first original
-      DWORD old{};
-      if(not VirtualProtect(&table[slot], sizeof(void *), PAGE_EXECUTE_READWRITE, &old))
+      if(not edplugin_common::readable(&table[slot], sizeof(void *)))
         return false;
-      *original = table[slot];
-      table[slot] = hook;
-      VirtualProtect(&table[slot], sizeof(void *), old, &old);
-      FlushInstructionCache(GetCurrentProcess(), &table[slot], sizeof(void *));
-      return true;
+      hook::slot_patch_t one[1]{{static_cast<std::size_t>(slot), replacement}};
+      hook::slots_patched_t const patched{hook::patch_slots(table, one)};
+      if(one[0].result == hook::slot_result_e::patched)
+        *original = one[0].original;
+      return patched.all_ours();
       }
 
-    // ---- the game's context on a table of edworld's own (EDVR's LiveCopy, src/common/vtable_hook.h) ----
+    // ---- the game's context: edplugin_common's module hook (hook/context.h) ----
     // Windows' d3d11 rewrites the entries of its own context table when it switches between its variants of the
-    // methods (the multithread protection; EDVR measured it 2026-08-18). A hook written into that table loses to it:
-    // a player's log (2026-11-08, Windows, the system d3d11 alone) had every draw slot back to d3d11.dll 30 s after
-    // the start and no draw seen. Here the context object points at a table of edworld's own instead: edworld's hooks
-    // in their slots, and in every slot a stub that jumps through the runtime's entry as it is at the call, so nothing
-    // is frozen and a rewrite of the runtime's table is followed. Only for a context whose methods are the system
-    // d3d11's: a wrapper's object (3Dmigoto, ReShade) keeps its table, patched in place as before.
-    constexpr std::size_t own_table_max{256};
-    constexpr std::size_t own_table_header{2};  // before entry 0: the C++ ABIs' type information, copied as it is
-    constexpr std::size_t own_stub_bytes{12};   // mov rax, &runtime[i]; jmp [rax]
-    constexpr std::size_t own_sample{96};
+    // methods (the multithread protection; EDVR measured it 2026-08-18). A hook written into that table loses to it: a
+    // player's log (2026-11-08, Windows, the system d3d11 alone) had every draw slot back to d3d11.dll 30 s after the
+    // start and no draw seen. The library picks the way by its rule and context_hook: a table of edworld's own (the
+    // context object pointed at it, edworld's hooks in their slots, in every other slot a stub that jumps through the
+    // runtime's entry as it is at the call) for the runtime's own context, in place on a wrapper's table (3Dmigoto,
+    // ReShade), on another copy's of the library and on a table of no known end. One try: the first device's context;
+    // its list's originals are the ones edworld's own work calls too (orig_*).
+    constexpr std::size_t context_slots{8};
+    ///\brief the list's names, in the order of context_list
+    constexpr std::array<char const *, context_slots> context_slot_names{
+      "VSSetShader",   "DrawIndexed",                  "Draw",                  "DrawIndexedInstanced",
+      "DrawInstanced", "DrawIndexedInstancedIndirect", "DrawInstancedIndirect", "ExecuteCommandList"};
+    std::array<hook::slot_patch_t, context_slots> context_list{};
+    hook::context_hooks_t context_hooks;
+    hook::context_watch_t context_watch;
+    hook::multithread_t context_multithread;
+    hook::context_way_e context_way{hook::context_way_e::in_place};
+    ///\brief each entry of the list by its index among the watched (set before context_watched)
+    std::array<std::size_t, context_slots> context_index{};
+    std::atomic<bool> context_watched{};
+    ///\brief the classes of D5's last look, for the census
+    std::atomic<hook::slot_class_e> context_slots_class{hook::slot_class_e::ours};
+    std::atomic<hook::table_class_e> context_table_class{hook::table_class_e::ours};
+    ///\brief D5's next look and its entry, one at a time: with the multithread protection on from the start the game
+    /// may call its immediate context from more than one thread
+    std::atomic<LONGLONG> context_next_look_qpc{};
+    std::atomic<bool> context_looking{};
 
-    enum struct context_hook_e : std::uint8_t
+    ///\brief from a context hook: a call of the list's entry `at` counted for the census' hooks not called, the attached
+    /// context's only
+    auto context_called(std::size_t at, void const * self) noexcept -> void
       {
-      in_place,
-      own_table
-      };
-
-    struct own_table_t
-      {
-      void ** runtime{};  ///< the table the context came with
-      void ** entries{};  ///< edworld's; the context points here
-      std::size_t count{};
-      };
-
-    own_table_t own_table{};
-    context_hook_e context_hook{context_hook_e::in_place};
-    ///\brief the runtime's entries of edworld's context slots when the context moved to the own table
-    struct own_watch_t
-      {
-      int slot;
-      void * at_start;
-      };
-
-    own_watch_t own_watch[9]{};
-    std::size_t own_watched{};
-    std::atomic<ID3D11Multithread *> multithread{};
-    bool multithread_at_start{};
-
-    // whether a context table's entry is there and leads to code: the table's own rules, kept with the hooks that use them
-    [[nodiscard]]
-    auto table_readable(void const * p) noexcept -> bool
-      {
-      MEMORY_BASIC_INFORMATION m{};
-      return VirtualQuery(p, &m, sizeof m) == sizeof m and m.State == MEM_COMMIT
-             and not(m.Protect & (PAGE_GUARD | PAGE_NOACCESS));
+      if(context_watched.load(std::memory_order_acquire) and context_hooks.works(self))
+        context_watch.called(context_index[at]);
       }
 
-    [[nodiscard]]
-    auto table_executable(void const * p) noexcept -> bool
+    ///\brief D3: edworld off for the session the way of edworld_eht's refusal (hooks_off(): its hooks pass, its works
+    /// start no more), said once with its reason
+    auto turn_off(char const * reason) noexcept -> void
       {
-      MEMORY_BASIC_INFORMATION m{};
-      return VirtualQuery(p, &m, sizeof m) == sizeof m and m.State == MEM_COMMIT
-             and (m.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
+      if(not disabled.exchange(true))
+        log_line("context: {}; edworld off for the session, the game's calls pass", reason);
       }
 
-    ///\brief the table's entries up to the first that is not code
-    [[nodiscard]]
-    auto table_length(void ** table) noexcept -> std::size_t
+    ///\brief the multithread protection asked again (D5, the census): turned on in the session = D3 (the library's
+    /// contract g); on at the start is said at the attach and left so
+    auto look_multithread(char const * when) noexcept -> hook::multithread_state_t
       {
-      std::size_t n{};
-      while(n != own_table_max and table_readable(&table[n]) and table_executable(table[n]))
-        ++n;
-      return n;
+      hook::multithread_state_t const m{context_multithread.refresh()};
+      if(m.changed)
+        log_line("{}: the multithread protection turned {}", when, m.on ? "on" : "off");
+      if(m.changed and m.on)
+        turn_off("the multithread protection turned on");
+      return m;
       }
 
-    [[nodiscard]]
-    auto entries_in(void ** table, std::size_t count, HMODULE module) noexcept -> std::size_t
+    ///\brief D5's look (under hook_work, from context_look_due): the protection asked, the watched slots and the
+    /// object's table classed (hook/watch.h); a class that turns the plugin off = D3, a hook covered by another or a
+    /// plugin above with its own table only said at its change
+    auto look_at_context() noexcept -> void
       {
-      std::size_t in{};
-      for(std::size_t i{}; i != count; ++i)
-        {
-        if(HMODULE const m{edplugin_common::module_of(table[i])}; m and m == module)
-          ++in;
-        }
-      return in;
-      }
-
-    ///\brief a table of `count` stubs, each jumping through the runtime's entry of its slot at the call; null when the
-    /// memory could not be had (nothing changed then)
-    [[nodiscard]]
-    auto make_own_table(void ** runtime, std::size_t count) noexcept -> void **
-      {
-      auto * const words{static_cast<void **>(
-        VirtualAlloc(nullptr, (own_table_header + count) * sizeof(void *), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)
-      )};
-      auto * const stubs{static_cast<std::uint8_t *>(
-        VirtualAlloc(nullptr, count * own_stub_bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)
-      )};
-      if(not words or not stubs)
-        {
-        if(words)
-          VirtualFree(words, 0, MEM_RELEASE);
-        if(stubs)
-          VirtualFree(stubs, 0, MEM_RELEASE);
-        return nullptr;
-        }
-      for(std::size_t h{}; h != own_table_header; ++h)
-        if(void ** const at{runtime - own_table_header + h}; table_readable(at))
-          words[h] = *at;
-      void ** const entries{words + own_table_header};
-      for(std::size_t i{}; i != count; ++i)
-        {
-        std::uint8_t * const stub{stubs + i * own_stub_bytes};
-        void ** const slot{runtime + i};
-        stub[0] = 0x48;  // mov rax, imm64
-        stub[1] = 0xB8;
-        std::memcpy(stub + 2, &slot, sizeof slot);
-        stub[10] = 0xFF;  // jmp qword ptr [rax]
-        stub[11] = 0x20;
-        entries[i] = stub;
-        }
-      DWORD old{};
-      if(not VirtualProtect(stubs, count * own_stub_bytes, PAGE_EXECUTE_READ, &old))
-        {
-        VirtualFree(words, 0, MEM_RELEASE);
-        VirtualFree(stubs, 0, MEM_RELEASE);
-        return nullptr;
-        }
-      FlushInstructionCache(GetCurrentProcess(), stubs, count * own_stub_bytes);
-      return entries;
-      }
-
-    ///\brief the way the context is watched, said in the log: start_fields().context_hook, else by whose code its methods
-    /// are (EDVR's threshold: three quarters of the first 96 in the system d3d11 is the runtime's own object)
-    [[nodiscard]]
-    auto pick_context_hook(ID3D11DeviceContext * ctx) noexcept -> context_hook_e
-      {
-      void ** const table{*reinterpret_cast<void ***>(ctx)};
-      if(own_table.entries and table == own_table.entries)
-        return context_hook_e::own_table;
-      std::size_t const count{table_length(table)};
-      std::size_t const sample{std::min(count, own_sample)};
-      std::size_t const in_system{system_d3d11() ? entries_in(table, sample, system_d3d11()) : 0u};
-      std::uint32_t const asked{start_fields().context_hook};
-      bool const runtime_own{sample != 0 and in_system * 4 >= sample * 3};
-      bool const long_enough{count > static_cast<std::size_t>(slot_execute_command_list)};
-      bool const own{long_enough and (asked == 2 or (asked == 0 and runtime_own))};
-      char const * why{""};
-      if(not long_enough)
-        why = "; too short for a table of edworld's own";
-      else if(asked == 1)
-        why = "; context_hook = 1";
-      else if(asked == 2)
-        why = "; context_hook = 2";
-      log_line(
-        "context: {} ({} of its first {} methods are the system d3d11.dll's, {} in its table{})",
-        own ? "a table of edworld's own, each call through the runtime's entry as it is then" : "its own table patched in place",
-        in_system,
-        sample,
-        count,
-        why);
-      return own ? context_hook_e::own_table : context_hook_e::in_place;
-      }
-
-    ///\brief one slot of the context: on edworld's table, or in place
-    [[nodiscard]]
-    auto hook_context(ID3D11DeviceContext * ctx, int slot, void * hook, void ** original) noexcept -> bool
-      {
-      if(context_hook != context_hook_e::own_table)
-        return patch_slot(ctx, slot, hook, original);
-      if(own_table.entries[slot] == hook)
-        return true;  // a second device on the same table: already ours, keep the first original
-      *original = own_table.entries[slot];  // the stub: whatever the runtime's table holds at the call
-      own_table.entries[slot] = hook;
-      if(own_watched != std::size(own_watch))
-        own_watch[own_watched++] = own_watch_t{slot, own_table.runtime[slot]};
-      return true;
-      }
-
-    ///\brief before the context's slots are hooked: the table of edworld's own made (or kept) for this context's table;
-    /// false = in place after all
-    [[nodiscard]]
-    auto prepare_own_table(ID3D11DeviceContext * ctx) noexcept -> bool
-      {
-      void ** const table{*reinterpret_cast<void ***>(ctx)};
-      if(own_table.entries and (table == own_table.entries or table == own_table.runtime))
-        return true;
-      std::size_t const count{table_length(table)};
-      void ** const entries{make_own_table(table, count)};
-      if(not entries)
-        {
-        log_line("context: the memory for a table of edworld's own could not be had (error {}); patched in place",
-                 GetLastError());
-        return false;
-        }
-      if(own_table.entries)
-        log_line("context: another context table ({} after {}): a new table of edworld's own, the latest device wins",
-                 static_cast<void const *>(static_cast<void *>(table)), static_cast<void const *>(static_cast<void *>(own_table.runtime)));
-      own_table = own_table_t{table, entries, count};
-      own_watched = 0;
-      return true;
-      }
-
-    ///\brief a diagnosis of hooks on Windows (2026-11-23), said once at the attach, nothing changed: where the context's
-    /// table lies (its memory's type and protection, the module and PE section holding it) and which of the context's
-    /// interfaces come at its own pointer, so a rule for a table of edworld's own can be told by where Windows keeps it
-    auto log_context_table(ID3D11DeviceContext * ctx) noexcept -> void
-      {
-      void ** const table{*reinterpret_cast<void ***>(ctx)};
-      MEMORY_BASIC_INFORMATION m{};
-      bool const queried{VirtualQuery(table, &m, sizeof m) == sizeof m};
-      char const * const type{not queried                  ? "?"
-                              : m.State == MEM_FREE   ? "free"
-                              : m.Type == MEM_IMAGE   ? "image"
-                              : m.Type == MEM_PRIVATE ? "private"
-                              : m.Type == MEM_MAPPED  ? "mapped"
-                                                      : "other"};
-      HMODULE const module{edplugin_common::module_of(table)};
-      wchar_t path[MAX_PATH]{L"-"};
-      char section[9]{"-"};
-      if(module)
-        {
-        if(GetModuleFileNameW(module, path, MAX_PATH) == 0)
-          std::wcscpy(path, L"?");
-        edplugin_common::section_of(module, table, section);
-        }
-      log_line("context: its table at {} ({} memory, protection 0x{:X}, {} entries), in {} section {}{}",
-               static_cast<void const *>(static_cast<void *>(table)), type, queried ? m.Protect : 0u, table_length(table), wide(path),
-               section, module and module == system_d3d11() ? " (the system d3d11.dll)" : "");
-      auto same = [&](REFIID id) -> char const *
-        {
-        void * other{};
-        if(FAILED(ctx->QueryInterface(id, &other)) or not other)
-          return "none";
-        // pointers compared, not identities: an interface of the same object may come at another pointer
-        char const * const answer{other == static_cast<void *>(ctx) ? "same pointer" : "other pointer"};
-        static_cast<IUnknown *>(other)->Release();
-        return answer;
-        };
-      log_line("context: its interfaces - ID3D11DeviceContext1 {}, 2 {}, 3 {}, 4 {}; ID3D11Multithread {}",
-               same(__uuidof(ID3D11DeviceContext1)), same(__uuidof(ID3D11DeviceContext2)), same(__uuidof(ID3D11DeviceContext3)),
-               same(__uuidof(ID3D11DeviceContext4)), same(__uuidof(ID3D11Multithread)));
-      }
-
-    ///\brief the multithread protection decides which of the runtime's variants of the context's methods run; asked
-    /// at the start and in the census, never set
-    auto note_multithread(ID3D11Device * dev, ID3D11DeviceContext * ctx) noexcept -> void
-      {
-      if(multithread.load())
+      (void)look_multithread("context");
+      if(not context_watched.load(std::memory_order_acquire))
         return;
-      ID3D11Multithread * mt{};
-      if(FAILED(ctx->QueryInterface(__uuidof(ID3D11Multithread), reinterpret_cast<void **>(&mt))))
-        mt = nullptr;
-      if(not mt and FAILED(dev->QueryInterface(__uuidof(ID3D11Multithread), reinterpret_cast<void **>(&mt))))
-        mt = nullptr;
-      if(not mt)
+      hook::watch_state_t const s{context_watch.check()};
+      context_slots_class.store(s.slots, std::memory_order_relaxed);
+      context_table_class.store(s.table, std::memory_order_relaxed);
+      if(not s.changed)
+        return;
+      log_line("context: its hooks {} (slot {}, entry {:#x}), the object's table {} ({:#x})", hook::class_name(s.slots),
+               s.slot, s.entry, hook::class_name(s.table), s.object_table);
+      if(s.turns_off())
+        turn_off(hook::turns_off(s.slots) ? "a hook of the context taken" : "the context's table pointer moved");
+      }
+
+    ///\brief D5, from the hooks of VSSetShader and of the draws of the attached context before their work, at most
+    /// once a second: the first caller past the time looks, a caller while another looks passes on. A draw sees a hook
+    /// of VSSetShader taken without a call of VSSetShader, so no draw works on its shader's stale state. The entry's
+    /// flag is set and cleared outside hook_work, which a fault leaves without unwinding
+    auto context_look_due(ID3D11DeviceContext * self) noexcept -> void
+      {
+      if(self != immediate.load(std::memory_order_relaxed) or hooks_off())
+        return;
+      LONGLONG const now{qpc_now()};
+      if(now < context_next_look_qpc.load(std::memory_order_relaxed))
+        return;
+      bool idle{};
+      if(not context_looking.compare_exchange_strong(idle, true, std::memory_order_acquire, std::memory_order_relaxed))
+        return;
+      // another thread may have looked and moved the time between the first read and the entry
+      if(now < context_next_look_qpc.load(std::memory_order_relaxed))
         {
-        log_line("context: the multithread protection cannot be asked (no ID3D11Multithread)");
+        context_looking.store(false, std::memory_order_release);
         return;
         }
-      multithread_at_start = mt->GetMultithreadProtected() != FALSE;
-      multithread.store(mt);  // kept for the process lifetime
-      log_line("context: the multithread protection is {} at the start", multithread_at_start ? "on" : "off");
+      context_next_look_qpc.store(now + qpc_frequency, std::memory_order_relaxed);
+      hook_work([] { look_at_context(); }, no_handler);
+      context_looking.store(false, std::memory_order_release);
       }
 
     // ---- the published record (edworld_eht) ----
@@ -4754,8 +4605,10 @@ namespace edworld
       UINT instance_count
     )
       {
-      if(own_depth != 0)
+      if(own_depth != 0 or not context_hooks.works(self))
         return orig_vs_set_shader(self, shader, instances, instance_count);
+      context_called(0, self);
+      context_look_due(self);  // D5, before this call's work
       if(self == immediate.load(std::memory_order_relaxed))
         {
         int found{-1};
@@ -5831,6 +5684,14 @@ namespace edworld
       if(own_depth != 0)
         return orig_draw_indexed(self, index_count, start_index, base_vertex);
       census_note(self);
+      if(not context_hooks.works(self))
+        {
+        if(full_armed.load(std::memory_order_relaxed))
+          note_full_other(self);
+        return orig_draw_indexed(self, index_count, start_index, base_vertex);
+        }
+      context_called(1, self);
+      context_look_due(self);  // D5, before this draw's work
       if(not hooks_off())
         guarded_frame_without_panels(self);
       if(full_armed.load(std::memory_order_relaxed))
@@ -5872,6 +5733,14 @@ namespace edworld
       if(own_depth != 0)
         return orig_draw(self, vertex_count, start_vertex);
       census_note(self);
+      if(not context_hooks.works(self))
+        {
+        if(full_armed.load(std::memory_order_relaxed))
+          note_full_other(self);
+        return orig_draw(self, vertex_count, start_vertex);
+        }
+      context_called(2, self);
+      context_look_due(self);  // D5, before this draw's work
       if(not hooks_off())
         guarded_frame_without_panels(self);
       if(full_armed.load(std::memory_order_relaxed))
@@ -5909,6 +5778,14 @@ namespace edworld
       if(own_depth != 0)
         return orig_draw_indexed_instanced(self, index_count, instance_count, start_index, base_vertex, start_instance);
       census_note(self);
+      if(not context_hooks.works(self))
+        {
+        if(full_armed.load(std::memory_order_relaxed))
+          note_full_other(self);
+        return orig_draw_indexed_instanced(self, index_count, instance_count, start_index, base_vertex, start_instance);
+        }
+      context_called(3, self);
+      context_look_due(self);  // D5, before this draw's work
       if(not hooks_off())
         guarded_frame_without_panels(self);
       if(census_on.load(std::memory_order_relaxed) and self == immediate.load(std::memory_order_relaxed) and current_shell)
@@ -5969,6 +5846,14 @@ namespace edworld
       if(own_depth != 0)
         return orig_draw_instanced(self, vertex_count, instance_count, start_vertex, start_instance);
       census_note(self);
+      if(not context_hooks.works(self))
+        {
+        if(full_armed.load(std::memory_order_relaxed))
+          note_full_other(self);
+        return orig_draw_instanced(self, vertex_count, instance_count, start_vertex, start_instance);
+        }
+      context_called(4, self);
+      context_look_due(self);  // D5, before this draw's work
       if(not hooks_off())
         guarded_frame_without_panels(self);
       if(full_armed.load(std::memory_order_relaxed))
@@ -5998,6 +5883,7 @@ namespace edworld
       {
       if(census_on.load(std::memory_order_relaxed))
         census_add(census_indirect);
+      context_called(5, self);
       orig_draw_indexed_instanced_indirect(self, args, offset);
       }
 
@@ -6005,6 +5891,7 @@ namespace edworld
       {
       if(census_on.load(std::memory_order_relaxed))
         census_add(census_indirect);
+      context_called(6, self);
       orig_draw_instanced_indirect(self, args, offset);
       }
 
@@ -6012,6 +5899,7 @@ namespace edworld
       {
       if(census_on.load(std::memory_order_relaxed))
         census_add(census_lists);
+      context_called(7, self);
       orig_execute_command_list(self, list, restore);
       }
 
@@ -6086,21 +5974,37 @@ namespace edworld
           census_hooks(ctx, hooks, sizeof hooks);
           log_line("census {}: device {}'s draw hooks {}", when, i + 1, hooks);
           }
-      if(ID3D11Multithread * const mt{multithread.load()})
+      hook::multithread_state_t const protection{look_multithread("census")};
+      log_line("census {}: the multithread protection is {}{}", when, protection.on ? "on" : "off",
+               protection.on != context_multithread.on_at_start() ? " (it changed since the start)" : " (as at the start)");
+      if(not context_watched.load(std::memory_order_acquire))
+        return;
+      log_line("census {}: the context {}, at the last look its hooks {} and the object's table {}", when,
+               hook::way_name(context_way), hook::class_name(context_slots_class.load(std::memory_order_relaxed)),
+               hook::class_name(context_table_class.load(std::memory_order_relaxed)));
+      if(context_way == hook::context_way_e::own_table)
         {
-        bool const now{mt->GetMultithreadProtected() != FALSE};
-        log_line("census {}: the multithread protection is {}{}", when, now ? "on" : "off",
-                 now != multithread_at_start ? " (it changed since the start)" : " (as at the start)");
-        }
-      if(context_hook == context_hook_e::own_table)
-        {
-        std::size_t moved{};
-        for(std::size_t i{}; i != own_watched; ++i)
-          if(own_table.runtime[own_watch[i].slot] != own_watch[i].at_start)
-            ++moved;
+        std::size_t const moved{context_watch.runtime_moved()};
         log_line("census {}: the runtime re-pointed {} of edworld's {} context slots in its own table since the start{}",
-                 when, moved, own_watched, moved ? "; followed through edworld's table" : "");
+                 when, moved, context_watch.watched(), moved ? "; followed through edworld's table" : "");
         }
+      // the first census starts the count; a slot of edworld's whose hook had no call since then is said at the next,
+      // only while the game's context drew meanwhile (with no draws every hook is quiet and says nothing)
+      static std::uint32_t draws_before{};
+      std::uint32_t const draws_now{census_draws[0].load(std::memory_order_relaxed)};
+      bool const drew{draws_now != draws_before};
+      draws_before = draws_now;
+      std::uint32_t const looked{context_watch.quiet_slots(GetTickCount64(), 60000)};
+      std::uint32_t const quiet{drew ? looked : 0u};
+      char names[256]{};
+      std::size_t used{};
+      for(std::size_t i{}; i != context_watch.watched(); ++i)
+        if(quiet & (std::uint32_t{1} << i))
+          for(std::size_t at{}; at != context_slots; ++at)
+            if(context_list[at].slot == context_watch.slot_at(i) and used + 1 < sizeof names)
+              used += format_into(names + used, sizeof names - used, "{}{}", used ? ", " : "", context_slot_names[at]);
+      if(used)
+        log_line("census {}: edworld's hooks not called for 60 s or longer: {}", when, names);
       }
 
     auto census_body(void *) -> DWORD
@@ -6111,6 +6015,89 @@ namespace edworld
       census_report("after 5 min", true);
       census_on.store(false);
       return 0;
+      }
+
+    [[nodiscard]]
+    constexpr auto multithread_name(hook::multithread_start_e m) noexcept -> char const *
+      {
+      switch(m)
+        {
+        case hook::multithread_start_e::off:          return "off";
+        case hook::multithread_start_e::on:           return "on";
+        case hook::multithread_start_e::no_interface: return "not told (no ID3D11Multithread), taken as off";
+        case hook::multithread_start_e::no_object:    return "not asked (no context)";
+        }
+      return "?";
+      }
+
+    ///\brief the context's list attached through edplugin_common (one try; the way by the library's rule and
+    /// context_hook, said in the log by the library), its originals into orig_*, the watch and the protection started;
+    /// false = edworld works on nothing of this context (hooks written in part only pass the calls)
+    [[nodiscard]]
+    auto attach_context(ID3D11Device * dev, ID3D11DeviceContext * ctx) noexcept -> bool
+      {
+      std::uint32_t const asked{start_fields().context_hook};
+      hook::context_ask_e const ask{asked == 1u   ? hook::context_ask_e::in_place
+                                    : asked == 2u ? hook::context_ask_e::own_table
+                                                  : hook::context_ask_e::automatic};
+      context_list = {
+        hook::slot_patch_t{slot_vs_set_shader, reinterpret_cast<void *>(&hook_vs_set_shader)},
+        hook::slot_patch_t{slot_draw_indexed, reinterpret_cast<void *>(&hook_draw_indexed)},
+        hook::slot_patch_t{slot_draw, reinterpret_cast<void *>(&hook_draw)},
+        hook::slot_patch_t{slot_draw_indexed_instanced, reinterpret_cast<void *>(&hook_draw_indexed_instanced)},
+        hook::slot_patch_t{slot_draw_instanced, reinterpret_cast<void *>(&hook_draw_instanced)},
+        hook::slot_patch_t{slot_draw_indexed_instanced_indirect, reinterpret_cast<void *>(&hook_draw_indexed_instanced_indirect)},
+        hook::slot_patch_t{slot_draw_instanced_indirect, reinterpret_cast<void *>(&hook_draw_instanced_indirect)},
+        hook::slot_patch_t{slot_execute_command_list, reinterpret_cast<void *>(&hook_execute_command_list)},
+      };
+      // the originals first the table's entries as they are: the library writes a slot's original into the list only
+      // after the hook is in, so a call meanwhile (another context on a shared table) passes to the entry it had, as the
+      // stub of a table of edworld's own would; the list's originals over them after the attach
+      void ** const table{*reinterpret_cast<void ***>(ctx)};
+      std::array<void *, context_slots> originals{};
+      for(std::size_t at{}; at != context_slots; ++at)
+        if(void ** const entry{&table[context_list[at].slot]}; edplugin_common::readable(entry, sizeof(void *)))
+          originals[at] = *entry;
+      auto const take{[&](auto & original, std::size_t at) noexcept
+                      {
+                        using fn_t = std::remove_reference_t<decltype(original)>;
+                        original = reinterpret_cast<fn_t>(originals[at]);
+                      }};
+      auto const take_all{[&] noexcept
+                          {
+                            take(orig_vs_set_shader, 0);
+                            take(orig_draw_indexed, 1);
+                            take(orig_draw, 2);
+                            take(orig_draw_indexed_instanced, 3);
+                            take(orig_draw_instanced, 4);
+                            take(orig_draw_indexed_instanced_indirect, 5);
+                            take(orig_draw_instanced_indirect, 6);
+                            take(orig_execute_command_list, 7);
+                          }};
+      take_all();
+      hook::context_attached_t const attached{context_hooks.attach(ctx, ask, context_list)};
+      // the list's originals of every hook written, also of a list written in part: those hooks pass their calls on
+      for(std::size_t at{}; at != context_slots; ++at)
+        if(context_list[at].original)
+          originals[at] = context_list[at].original;
+      take_all();
+      context_way = attached.way;
+      if(not attached.attached())
+        return false;  // the library said why; attach_to_device says that edworld observes nothing
+      hook::watch_start_e const watch{context_watch.start(context_hooks.watch_setup(context_list))};
+      if(watch == hook::watch_start_e::started)
+        {
+        for(std::size_t at{}; at != context_slots; ++at)
+          context_index[at] = context_watch.index_of(context_list[at].slot);
+        context_watched.store(true, std::memory_order_release);
+        }
+      else
+        log_line("context: its hooks not watched ({}); no check of them, no census of them",
+                 watch == hook::watch_start_e::no_slots        ? "none of the slots written"
+                 : watch == hook::watch_start_e::too_many_slots ? "too many slots"
+                                                                : "no context or no table");
+      log_line("context: the multithread protection is {} at the start", multithread_name(context_multithread.start(ctx, dev)));
+      return true;
       }
     }  // namespace
 
@@ -6168,23 +6155,8 @@ namespace edworld
     QueryPerformanceFrequency(&f);
     qpc_frequency = f.QuadPart ? f.QuadPart : 1;
     }
-    note_multithread(dev, ctx);
-    log_context_table(ctx);
-    context_hook = pick_context_hook(ctx);
-    if(context_hook == context_hook_e::own_table and not prepare_own_table(ctx))
-      context_hook = context_hook_e::in_place;
-    bool ok{true};
-    ok = ok and patch_slot(dev, slot_create_vertex_shader, reinterpret_cast<void *>(&hook_create_vs), reinterpret_cast<void **>(&orig_create_vs));
-    ok = ok and hook_context(ctx, slot_vs_set_shader, reinterpret_cast<void *>(&hook_vs_set_shader), reinterpret_cast<void **>(&orig_vs_set_shader));
-    ok = ok and hook_context(ctx, slot_draw_indexed, reinterpret_cast<void *>(&hook_draw_indexed), reinterpret_cast<void **>(&orig_draw_indexed));
-    ok = ok and hook_context(ctx, slot_draw, reinterpret_cast<void *>(&hook_draw), reinterpret_cast<void **>(&orig_draw));
-    ok = ok and hook_context(ctx, slot_draw_indexed_instanced, reinterpret_cast<void *>(&hook_draw_indexed_instanced), reinterpret_cast<void **>(&orig_draw_indexed_instanced));
-    ok = ok and hook_context(ctx, slot_draw_instanced, reinterpret_cast<void *>(&hook_draw_instanced), reinterpret_cast<void **>(&orig_draw_instanced));
-    ok = ok and hook_context(ctx, slot_draw_indexed_instanced_indirect, reinterpret_cast<void *>(&hook_draw_indexed_instanced_indirect), reinterpret_cast<void **>(&orig_draw_indexed_instanced_indirect));
-    ok = ok and hook_context(ctx, slot_draw_instanced_indirect, reinterpret_cast<void *>(&hook_draw_instanced_indirect), reinterpret_cast<void **>(&orig_draw_instanced_indirect));
-    ok = ok and hook_context(ctx, slot_execute_command_list, reinterpret_cast<void *>(&hook_execute_command_list), reinterpret_cast<void **>(&orig_execute_command_list));
-    if(ok and context_hook == context_hook_e::own_table and *reinterpret_cast<void ***>(ctx) != own_table.entries)
-      *reinterpret_cast<void ***>(ctx) = own_table.entries;  // from here every call of this context goes through edworld's table
+    bool ok{patch_slot(dev, slot_create_vertex_shader, reinterpret_cast<void *>(&hook_create_vs), reinterpret_cast<void **>(&orig_create_vs))};
+    ok = ok and attach_context(dev, ctx);
     if(not ok)
       {
       log_line("attach: could not patch the device/context tables; observing nothing");
@@ -6228,7 +6200,7 @@ namespace edworld
     last_draw_qpc = attach_qpc;
     last_any_draw_qpc = attach_qpc;
     immediate1 = ctx1;
-    immediate.store(ctx);  // the latest device wins; its context stays referenced for the process lifetime
+    immediate.store(ctx);  // the first device's; its context stays referenced for the process lifetime
     if(refused)
       {
       // no census, share, game state or probe: only the corner's line, through the draw hooks
