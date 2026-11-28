@@ -257,6 +257,15 @@ namespace edworld
       return disabled.load(std::memory_order_relaxed) or hooks_guard.broken();
       }
 
+    ///\brief at the entry of a hook of the attached context: a thread calling the immediate context a draw thread of
+    /// the draw log, its lines from now to <plugin_name>.draw.log (one thread-local load once marked). A deferred
+    /// context's thread is left to the log: the library has 8 places for draw threads a process
+    auto mark_draw_thread(ID3D11DeviceContext const * self) noexcept -> void
+      {
+      if(self == immediate.load(std::memory_order_relaxed))
+        (void)log_draw_thread();
+      }
+
     ///\brief `work()` under hooks_guard; after a fault `handler()` sets the place's own state right (the library's locks
     /// and the thread's log batch are the guard's)
     template<typename work_t, typename handler_t>
@@ -4608,6 +4617,7 @@ namespace edworld
       {
       if(own_depth != 0 or not context_hooks.works(self))
         return orig_vs_set_shader(self, shader, instances, instance_count);
+      mark_draw_thread(self);
       context_called(0, self);
       context_look_due(self);  // D5, before this call's work
       if(self == immediate.load(std::memory_order_relaxed))
@@ -5691,6 +5701,7 @@ namespace edworld
           note_full_other(self);
         return orig_draw_indexed(self, index_count, start_index, base_vertex);
         }
+      mark_draw_thread(self);
       context_called(1, self);
       context_look_due(self);  // D5, before this draw's work
       if(not hooks_off())
@@ -5740,6 +5751,7 @@ namespace edworld
           note_full_other(self);
         return orig_draw(self, vertex_count, start_vertex);
         }
+      mark_draw_thread(self);
       context_called(2, self);
       context_look_due(self);  // D5, before this draw's work
       if(not hooks_off())
@@ -5785,6 +5797,7 @@ namespace edworld
           note_full_other(self);
         return orig_draw_indexed_instanced(self, index_count, instance_count, start_index, base_vertex, start_instance);
         }
+      mark_draw_thread(self);
       context_called(3, self);
       context_look_due(self);  // D5, before this draw's work
       if(not hooks_off())
@@ -5853,6 +5866,7 @@ namespace edworld
           note_full_other(self);
         return orig_draw_instanced(self, vertex_count, instance_count, start_vertex, start_instance);
         }
+      mark_draw_thread(self);
       context_called(4, self);
       context_look_due(self);  // D5, before this draw's work
       if(not hooks_off())
@@ -6156,6 +6170,9 @@ namespace edworld
     QueryPerformanceFrequency(&f);
     qpc_frequency = f.QuadPart ? f.QuadPart : 1;
     }
+    // the draw log beside the log before the hooks are in place, so the render thread is marked at its first entry; a
+    // draw log that cannot be started is said by the library, the render thread then logs to the log
+    (void)log_draw_start(start_fields().dir, plugin_name);
     bool ok{patch_slot(dev, slot_create_vertex_shader, reinterpret_cast<void *>(&hook_create_vs), reinterpret_cast<void **>(&orig_create_vs))};
     ok = ok and attach_context(dev, ctx);
     if(not ok)

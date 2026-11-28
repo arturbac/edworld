@@ -2140,6 +2140,21 @@ int main()
     std::fclose(t);
   DeleteFileW(share_path.c_str());
   std::wstring const log_path{output_dir + L"\\" + plugin_name + L".log"};
+  std::wstring const draw_log_path{output_dir + L"\\" + plugin_name + L".draw.log"};
+  // the log and the draw log one after the other: lines of the render thread (the draws' hooks) are in the draw log
+  auto const read_logs{[&]
+                       {
+                         std::string text;
+                         for(std::wstring const * path: {&log_path, &draw_log_path})
+                           if(std::FILE * lf{_wfopen(path->c_str(), L"rb")})
+                             {
+                             char buf[4096];
+                             for(std::size_t got; (got = std::fread(buf, 1, sizeof buf, lf)) != 0;)
+                               text.append(buf, got);
+                             std::fclose(lf);
+                             }
+                         return text;
+                       }};
   // the data source's target, as EHT writes it: the destination is known, an Empire system
   if constexpr(with_eht)
   {
@@ -2602,14 +2617,7 @@ int main()
   ctx->DrawIndexed(6, 0, 0);
   ctx->Flush();
   Sleep(200);
-  std::string log_text;
-  if(std::FILE * lf{_wfopen(log_path.c_str(), L"rb")})
-    {
-    char buf[4096];
-    for(std::size_t got; (got = std::fread(buf, 1, sizeof buf, lf)) != 0;)
-      log_text.append(buf, got);
-    std::fclose(lf);
-    }
+  std::string log_text{read_logs()};
   check(relaid_calls > 0, "the game's draws reached the runtime's re-pointed entries");
   // the test's state fits edworld's own draws (fits.h): none of them may be off by the rules
   check(log_text.find("not drawn while") == std::string::npos and log_text.find("patch: a surface in format") == std::string::npos,
@@ -2663,14 +2671,7 @@ int main()
   ctx->DrawIndexed(6, 0, 0);
   ctx->Flush();
   Sleep(200);
-  log_text.clear();
-  if(std::FILE * lf{_wfopen(log_path.c_str(), L"rb")})
-    {
-    char buf[4096];
-    for(std::size_t got; (got = std::fread(buf, 1, sizeof buf, lf)) != 0;)
-      log_text.append(buf, got);
-    std::fclose(lf);
-    }
+  log_text = read_logs();
   check(log_text.find("draws a panel surface (PS t1 3072x660) and is not in watch_vs: watched from now on (probe)")
           != std::string::npos, "a shader judged no panel is found at PS t1 by the probe of a blind charge");
   found_vs->Release();
@@ -2679,14 +2680,7 @@ int main()
   }
 
   {
-  std::string compass_log;
-  if(std::FILE * lf{_wfopen(log_path.c_str(), L"rb")})
-    {
-    char buf[4096];
-    for(std::size_t got; (got = std::fread(buf, 1, sizeof buf, lf)) != 0;)
-      compass_log.append(buf, got);
-    std::fclose(lf);
-    }
+  std::string compass_log{read_logs()};
   check(compass_log.find("compass: first drawn (mode 2, surface 512x128") != std::string::npos, "compass: drawn on its surface");
   check(compass_log.find("compass: dot filled dot +10.00 -10.00") != std::string::npos, "compass: the dot read back where it was put");
   check(compass_log.find("compass: spheres rendered (896x672 px each)") != std::string::npos, "spheres: both textures drawn");
@@ -2701,14 +2695,7 @@ int main()
     FindClose(dumps);
   check(GetFileAttributesW((output_dir + L"\\edworld_dump").c_str()) == INVALID_FILE_ATTRIBUTES, "dump trigger removed");
   {
-  std::string full_log;
-  if(std::FILE * lf{_wfopen(log_path.c_str(), L"rb")})
-    {
-    char buf[4096];
-    for(std::size_t got; (got = std::fread(buf, 1, sizeof buf, lf)) != 0;)
-      full_log.append(buf, got);
-    std::fclose(lf);
-    }
+  std::string full_log{read_logs()};
   check(full_log.find("dump: whole frame armed") != std::string::npos and full_log.find("draw(s) recorded") != std::string::npos
           and full_log.find("dump: whole frame's files queued") != std::string::npos,
         "whole frame: armed, closed, its files queued");
@@ -2749,14 +2736,7 @@ int main()
     }
   if constexpr(not with_eht)
     {
-    std::string log_text;
-    if(std::FILE * lf{_wfopen(log_path.c_str(), L"rb")})
-      {
-      char buf[4096];
-      for(std::size_t got; (got = std::fread(buf, 1, sizeof buf, lf)) != 0;)
-        log_text.append(buf, got);
-      std::fclose(lf);
-      }
+    std::string log_text{read_logs()};
     check(log_text.find("share:") == std::string::npos and log_text.find("data source") == std::string::npos,
           "edworld alone neither publishes nor reads a data source");
     check(log_text.find(": totals draws ") != std::string::npos, "frame summary in the log");

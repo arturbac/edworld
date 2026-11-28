@@ -458,6 +458,10 @@ namespace edworld
   // beside it
   using edplugin_common::log_batch_begin;
   using edplugin_common::log_batch_end;
+  // the draw log: the render thread's lines to <plugin_name>.draw.log, never waiting for a file or a lock; started at
+  // the attach, the thread marked at the immediate context's hooks (hooks.cc)
+  using edplugin_common::log_draw_start;
+  using edplugin_common::log_draw_thread;
   using edplugin_common::log_is_open;
   using edplugin_common::log_line;
   using edplugin_common::log_open;

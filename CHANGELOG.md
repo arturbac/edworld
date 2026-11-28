@@ -31,6 +31,14 @@
   the tick count (a read of a shared page, ~16 ms steps), so a draw reads no high-resolution clock for it.
 - The census adds the way and the classes of the last look, and edworld's hooks not called for 60 s or longer while
   the game's context drew.
+- The render thread's lines in a log of their own, `edworld.draw.log` (`edworld_eht.draw.log`), by edplugin_common's
+  draw log (fe157f9): started at the attach, before the hooks; a thread calling the immediate context is marked at the
+  entry of the VSSetShader hook and the draw hooks, and its lines then go to a ring the draw log's thread writes, so a
+  line never makes the game's drawing wait for the file or the log's lock. A deferred context's thread logs as before.
+  While the draw log is open every line of both files has a number after its time (`#12`); the last session's draw
+  log is set aside beside the log's. A draw log that cannot be started is said in the log, and the render thread then
+  logs as before. `doc/users.md` says which lines go where and asks for both files with a report; `tools/test.sh` and
+  `test_app` read both files, and a fault in a draw's hook is looked for, numbered, in the draw log.
 
 ## 1.3.0-beta.1
 

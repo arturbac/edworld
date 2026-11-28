@@ -27,6 +27,13 @@ ini_check() {  # $1 = what, $2 = a condition's result
   echo "--- ini: $1: $([[ $2 -eq 0 ]] && echo ok || echo FAIL)"
   [[ $2 -eq 0 ]] || rc=1
 }
+# the log, then the draw log, in $1.logs: once a hook of the immediate context marked the render thread its lines are
+# in the draw log (edplugin_common's); the file's name
+logs() {  # $1 = edworld | edworld_eht; in the run directory
+  cat "$1.log" > "$1.logs"
+  [[ -f $1.draw.log ]] && cat "$1.draw.log" >> "$1.logs"
+  echo "$1.logs"
+}
 # the ini made by the game's start (the rules of reading and completing it, with no device: tools/doc.sh)
 ini_cases() {  # $1 = edworld | edworld_eht; in the run directory
   local ini=$1.ini
@@ -67,19 +74,22 @@ creator_case() {  # $1 = edworld | edworld_eht; a device asked through a dll fro
   set -e
 }
 fault_case() {  # $1 = edworld | edworld_eht; a fault in a guard and in a thread is caught, logged, and the game goes on
-  local what want
+  local what want file
   set +e
   for what in draw-seh draw-inline draw-cpp thread; do
+    # a fault in a draw's hook: its line in the draw log at once (the guard writes the render thread's ring), numbered
+    # as every line while the draw log is open; the state thread's in the log (it may come before the attach)
+    file=$1.draw.log
     case $what in
       # the plugin is d3d11.dll here (the module's file name, not $1.dll)
-      draw-seh | draw-inline) want='hooks: an access violation writing 0x0 at d3d11\.dll\+0x[0-9A-F]+ \(1 of 8\)' ;;
-      draw-cpp) want='hooks: a C\+\+ exception \(EDWORLD_TEST_FAULT\) \(1 of 8\)' ;;
-      thread) want='thread state: a C\+\+ exception \(EDWORLD_TEST_FAULT\) \(1 of 8\)' ;;
+      draw-seh | draw-inline) want='#[0-9]+ hooks: an access violation writing 0x0 at d3d11\.dll\+0x[0-9A-F]+ \(1 of 8\)' ;;
+      draw-cpp) want='#[0-9]+ hooks: a C\+\+ exception \(EDWORLD_TEST_FAULT\) \(1 of 8\)' ;;
+      thread) want='thread state: a C\+\+ exception \(EDWORLD_TEST_FAULT\) \(1 of 8\)'; file=$1.log ;;
     esac
     wine_common_exec EDWORLD_TEST_FAULT=$what WINEDLLOVERRIDES="d3d11=n,b" -- test_app.exe > "fault-$what.out"
     local r=$?
     sleep 2  # the thread's line comes after its restart's second
-    grep -qE "$want" "$1.log"
+    grep -qE "$want" "$file"
     local logged=$?
     # the state thread starts again a second later: test_app's checks of the jump panel run before it reads Status.json,
     # so they may fail (exit 1); the process must still end by itself, not by a crash
@@ -89,74 +99,84 @@ fault_case() {  # $1 = edworld | edworld_eht; a fault in a guard and in a thread
   set -e
 }
 second_device_case() {  # $1 = edworld | edworld_eht; a second device of the game is not followed, and said so
+  local L
   set +e
   : > "$1.ini"
   EDWORLD_TEST_SECOND_DEVICE=1 ini_run
-  grep -q 'attach: device .* is a second device of the game; not followed, edworld stays with the first' "$1.log"
+  L=$(logs "$1")
+  grep -q 'attach: device .* is a second device of the game; not followed, edworld stays with the first' "$L"
   ini_check "a second device not followed, the log says so" $?
   set -e
 }
 context_case() {  # $1 = edworld | edworld_eht; the game's context by edplugin_common: in place asked, D5 and D3
+  local L
   set +e
   printf 'context_hook = 1\r\n' > "$1.ini"
   ini_run
-  grep -q 'context: in place (rule context_hook = 1); its table at ' "$1.log" \
-    && grep -q 'context: in place, 8 hooks written, 0 already ours, 0 read back as another' "$1.log" \
-    && ! grep -q 'edworld off for the session' "$1.log"
+  L=$(logs "$1")
+  grep -q 'context: in place (rule context_hook = 1); its table at ' "$L" \
+    && grep -q 'context: in place, 8 hooks written, 0 already ours, 0 read back as another' "$L" \
+    && ! grep -q 'edworld off for the session' "$L"
   ini_check "context_hook = 1: the context's hooks in place" $?
   # a wrapper below edworld (fake_next.dll keeps the context on a copy of its table in its own image, as 3Dmigoto does)
   printf 'next = fake_next.dll\r\n' > "$1.ini"
   EDWORLD_TEST_WRAP=149 ini_run
-  grep -q 'context: in place (rule 2: another module.s image); its table at .*, module fake_next.dll (another module)' "$1.log" \
-    && grep -q 'context: in place, 8 hooks written, 0 already ours, 0 read back as another' "$1.log" \
-    && ! grep -q 'edworld off for the session' "$1.log"
+  L=$(logs "$1")
+  grep -q 'context: in place (rule 2: another module.s image); its table at .*, module fake_next.dll (another module)' "$L" \
+    && grep -q 'context: in place, 8 hooks written, 0 already ours, 0 read back as another' "$L" \
+    && ! grep -q 'edworld off for the session' "$L"
   ini_check "a wrapper's table in its own image: the context's hooks in place on it" $?
   # the same wrapper's table of 60 entries with context_hook = 2: shorter than the interfaces the context answers need
   printf 'next = fake_next.dll\r\ncontext_hook = 2\r\n' > "$1.ini"
   EDWORLD_TEST_WRAP=60 ini_run
-  grep -q 'context: in place (rule 5: too short for the interfaces it answers); its table at .*; 60 entries; contract ' "$1.log" \
-    && grep -q 'context: in place, 8 hooks written, 0 already ours, 0 read back as another' "$1.log"
+  L=$(logs "$1")
+  grep -q 'context: in place (rule 5: too short for the interfaces it answers); its table at .*; 60 entries; contract ' "$L" \
+    && grep -q 'context: in place, 8 hooks written, 0 already ours, 0 read back as another' "$L"
   ini_check "a table too short for a table of edworld's own (context_hook = 2): in place" $?
   : > "$1.ini"
   EDWORLD_TEST_TAKE=1 ini_run
+  L=$(logs "$1")
   local above off
-  above=$(grep -n "context: its hooks ours (slot [0-9]*, entry 0x[0-9a-f]*), the object's table a plugin above with a table of its own" "$1.log" | head -n 1 | cut -d: -f1)
-  off=$(grep -n "context: its hooks taken by the runtime (slot 12, entry 0x[0-9a-f]*), the object's table ours" "$1.log" | head -n 1 | cut -d: -f1)
+  above=$(grep -n "context: its hooks ours (slot [0-9]*, entry 0x[0-9a-f]*), the object's table a plugin above with a table of its own" "$L" | head -n 1 | cut -d: -f1)
+  off=$(grep -n "context: its hooks taken by the runtime (slot 12, entry 0x[0-9a-f]*), the object's table ours" "$L" | head -n 1 | cut -d: -f1)
   [[ -n $above && -n $off && $above -lt $off ]] \
-    && grep -q 'context: a hook of the context taken; edworld off for the session, the game.s calls pass' "$1.log" \
-    && [[ $(grep -c 'edworld off for the session' "$1.log") -eq 1 ]]
+    && grep -q 'context: a hook of the context taken; edworld off for the session, the game.s calls pass' "$L" \
+    && [[ $(grep -c 'edworld off for the session' "$L") -eq 1 ]]
   ini_check "D5: a plugin above said, edworld goes on; the runtime's entry over a hook turns edworld off once" $?
   # D5 from the draws, VSSetShader not called: its slot covered by another module's function, then the runtime's entry
   : > "$1.ini"
   EDWORLD_TEST_TAKE=draw ini_run
+  L=$(logs "$1")
   local covered taken
-  covered=$(grep -n "context: its hooks covered by another hook (slot 11, entry 0x[0-9a-f]*), the object's table ours" "$1.log" | head -n 1 | cut -d: -f1)
-  taken=$(grep -n "context: its hooks taken by the runtime (slot 11, entry 0x[0-9a-f]*), the object's table ours" "$1.log" | head -n 1 | cut -d: -f1)
+  covered=$(grep -n "context: its hooks covered by another hook (slot 11, entry 0x[0-9a-f]*), the object's table ours" "$L" | head -n 1 | cut -d: -f1)
+  taken=$(grep -n "context: its hooks taken by the runtime (slot 11, entry 0x[0-9a-f]*), the object's table ours" "$L" | head -n 1 | cut -d: -f1)
   [[ -n $covered && -n $taken && $covered -lt $taken ]] \
-    && grep -q 'context: a hook of the context taken; edworld off for the session, the game.s calls pass' "$1.log" \
-    && [[ $(grep -c 'edworld off for the session' "$1.log") -eq 1 ]]
+    && grep -q 'context: a hook of the context taken; edworld off for the session, the game.s calls pass' "$L" \
+    && [[ $(grep -c 'edworld off for the session' "$L") -eq 1 ]]
   ini_check "D5 from a draw: VSSetShader covered said, edworld goes on; the runtime's entry in it turns edworld off once" $?
   # under wine the multithread protection is on from the start: said at the attach, edworld goes on
-  grep -q 'context: the multithread protection is on at the start' "$1.log" \
-    && ! grep -q 'the multithread protection turned on' "$1.log"
+  grep -q 'context: the multithread protection is on at the start' "$L" \
+    && ! grep -q 'the multithread protection turned on' "$L"
   ini_check "the multithread protection on from the start: said, no turn off" $?
   set -e
 }
 chain_case() {  # $1 = edworld | edworld_eht; a 3Dmigoto (by its version resource) before edworld in the chain
+  local L
   set +e
   : > "$1.ini"
   [[ -s $1.log ]] && ! grep -h 'warning: dll before edworld' "$1".*log | grep -q .
   ini_check "no dll before edworld said while none was" $?
   cp "$BUILD/test/fake_migoto.dll" .
   EDWORLD_TEST_PASSER='fake_migoto.dll' ini_run
-  grep 'warning: dll before edworld in the chain: ' "$1.log" | grep 'fake_migoto.dll' | grep -q 'product "XXMI DLL (3Dmigoto)"'
+  L=$(logs "$1")
+  grep 'warning: dll before edworld in the chain: ' "$L" | grep 'fake_migoto.dll' | grep -q 'product "XXMI DLL (3Dmigoto)"'
   ini_check "the dll before edworld named with its version resource" $?
   if [[ $1 == edworld_eht ]]; then
-    grep -q 'edworld_eht: off for this session: 3Dmigoto (fake_migoto.dll) is before it in the chain' "$1.log" \
-      && grep -q 'edworld_eht off for this session, only its corner.s line drawn' "$1.log"
+    grep -q 'edworld_eht: off for this session: 3Dmigoto (fake_migoto.dll) is before it in the chain' "$L" \
+      && grep -q 'edworld_eht off for this session, only its corner.s line drawn' "$L"
     ini_check "edworld_eht off with 3Dmigoto before it" $?
   else
-    ! grep -q 'off for this session' "$1.log"
+    ! grep -q 'off for this session' "$L"
     ini_check "edworld goes on with 3Dmigoto before it" $?
   fi
   set -e

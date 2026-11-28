@@ -88,6 +88,15 @@ sessions whose logs end in the same second share that name; the second one then 
 session goes on after it. Loaded through edloader, the log and that folder are in edloader's `logs` folder; installed
 alone they are in the game's folder, and Steam's or the launcher's check of the game's files removes them.
 
+Once edworld follows the game's device, a second file appears beside the log: `edworld.draw.log` (or
+`edworld_eht.draw.log`). The lines edworld writes while the game draws (the navballs, the clouds, the atmosphere, a
+fault in its work there) go to it, so writing them never makes the game's drawing wait for the disk. From then on
+every line of both files has a number after its time (`#12`): sorted by these numbers, the lines of both files are in
+the order they were made. At the next start the last session's draw log is moved to the same folder as the log, as
+`edworld\edworld.draw.20261124T013956Z.log`. Where this guide speaks of a line in the log, it may be in either file:
+send both with a report. The game's exit, or a crash outside edworld's guarded work, may lose the draw log's last
+tenth of a second.
+
 ### With Elite Help Tool
 
 `edworld_eht.dll` comes with Elite Help Tool. It reads what EHT knows of your destination from a shared folder, `shm_dir` in its ini. It must be
@@ -258,8 +267,8 @@ with a table of its own` only says that another mod hooks the same calls; edworl
 ### Testing the navballs
 
 For each ship you fly with edworld, open an [issue](https://github.com/arturbac/edworld/issues) with the ship's
-type, a screenshot with both spheres and the log (`edworld.log` or `edworld_eht.log`). If a sphere sits in a bad
-place, say where you would like it; the navballs' settings ([settings.md](settings.md)) move it, and the
+type, a screenshot with both spheres and both logs (`edworld.log` and `edworld.draw.log`, or the `edworld_eht` ones).
+If a sphere sits in a bad place, say where you would like it; the navballs' settings ([settings.md](settings.md)) move it, and the
 values you used help too.
 
 ## After a verification of the game's files

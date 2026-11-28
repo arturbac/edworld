@@ -73,7 +73,8 @@ The spheres held their places in the Kestrel, the Anaconda, the Panther Clipper 
 the Type-11 Prospector, the Federal Corvette and the Nomad.
 I need testers who fly other ships: install
 edworld (`doc/users.md`), then for each ship send me, in an [issue](https://github.com/arturbac/edworld/issues), the
-ship's type, a screenshot with both spheres and edworld's log (`edworld.log` or `edworld_eht.log`). The log records
+ship's type, a screenshot with both spheres and edworld's logs (`edworld.log` and `edworld.draw.log`, or the
+`edworld_eht` ones). The logs record
 where each sphere was placed and how large (`compass: the left sphere's centre at ...`), which is what I need to
 place them right in every cockpit. `compass = 0` in the ini turns the navballs off.
 
