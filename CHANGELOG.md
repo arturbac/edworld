@@ -38,7 +38,8 @@
   While the draw log is open every line of both files has a number after its time (`#12`); the last session's draw
   log is set aside beside the log's. A draw log that cannot be started is said in the log, and the render thread then
   logs as before. `doc/users.md` says which lines go where and asks for both files with a report; `tools/test.sh` and
-  `test_app` read both files, and a fault in a draw's hook is looked for, numbered, in the draw log.
+  `test_app` read both files (`test_app` waiting 400 ms for the draw log's writes before it reads them or ends), and a
+  fault in a draw's hook is looked for, numbered, in the draw log.
 
 ## 1.3.0-beta.1
 

@@ -88,14 +88,15 @@ sessions whose logs end in the same second share that name; the second one then 
 session goes on after it. Loaded through edloader, the log and that folder are in edloader's `logs` folder; installed
 alone they are in the game's folder, and Steam's or the launcher's check of the game's files removes them.
 
-Once edworld follows the game's device, a second file appears beside the log: `edworld.draw.log` (or
+When the game makes its device, a second file appears beside the log: `edworld.draw.log` (or
 `edworld_eht.draw.log`). The lines edworld writes while the game draws (the navballs, the clouds, the atmosphere, a
 fault in its work there) go to it, so writing them never makes the game's drawing wait for the disk. From then on
 every line of both files has a number after its time (`#12`): sorted by these numbers, the lines of both files are in
-the order they were made. At the next start the last session's draw log is moved to the same folder as the log, as
-`edworld\edworld.draw.20261124T013956Z.log`. Where this guide speaks of a line in the log, it may be in either file:
-send both with a report. The game's exit, or a crash outside edworld's guarded work, may lose the draw log's last
-tenth of a second.
+the order they were made. When the next session's device is made, the last session's draw log (when not empty) is
+moved to the same folder as the log, as `edworld\edworld.draw.20261124T013956Z.log`. Where this guide speaks of a
+line in the log, it may be in either file: send both with a report. The game's exit, or a crash outside edworld's
+guarded work, may lose the draw log's last tenth of a second; lines that come faster than the draw log writes them are
+lost too, and the draw log says how many.
 
 ### With Elite Help Tool
 

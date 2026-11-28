@@ -6170,8 +6170,9 @@ namespace edworld
     QueryPerformanceFrequency(&f);
     qpc_frequency = f.QuadPart ? f.QuadPart : 1;
     }
-    // the draw log beside the log before the hooks are in place, so the render thread is marked at its first entry; a
-    // draw log that cannot be started is said by the library, the render thread then logs to the log
+    // the draw log beside the log before the hooks are in place: the render thread is marked at its first hook's entry
+    // once the immediate context is known (below); a draw log that cannot be started is said by the library, the
+    // render thread then logs to the log
     (void)log_draw_start(start_fields().dir, plugin_name);
     bool ok{patch_slot(dev, slot_create_vertex_shader, reinterpret_cast<void *>(&hook_create_vs), reinterpret_cast<void **>(&orig_create_vs))};
     ok = ok and attach_context(dev, ctx);

@@ -2092,6 +2092,7 @@ int main()
         draw_look();
         own[11] = (*reinterpret_cast<void ***>(bare_ctx))[11];  // VSSetShader: the runtime's entry over edworld's hook
         draw_look();
+        Sleep(400);  // the draw's lines in the draw log: its thread writes them every 100 ms, nothing at the exit
         bare_ctx->Release();
         bare_dev->Release();
         c->Release();
@@ -2105,6 +2106,7 @@ int main()
       *reinterpret_cast<void ***>(c) = own;
       own[12] = (*reinterpret_cast<void ***>(bare_ctx))[12];  // DrawIndexed: the runtime's entry over edworld's hook
       look();
+      Sleep(400);  // the look's lines in the draw log: its thread writes them every 100 ms, nothing at the exit
       bare_ctx->Release();
       bare_dev->Release();
       c->Release();
@@ -2616,7 +2618,7 @@ int main()
   Sleep(300);  // past the probe's window: the next draw closes it
   ctx->DrawIndexed(6, 0, 0);
   ctx->Flush();
-  Sleep(200);
+  Sleep(400);  // the draws' lines in the draw log too (its thread writes every 100 ms)
   std::string log_text{read_logs()};
   check(relaid_calls > 0, "the game's draws reached the runtime's re-pointed entries");
   // the test's state fits edworld's own draws (fits.h): none of them may be off by the rules
@@ -2670,7 +2672,7 @@ int main()
   ctx->PSSetShaderResources(1, 1, &big_srv);
   ctx->DrawIndexed(6, 0, 0);
   ctx->Flush();
-  Sleep(200);
+  Sleep(400);  // the draws' lines in the draw log too (its thread writes every 100 ms)
   log_text = read_logs();
   check(log_text.find("draws a panel surface (PS t1 3072x660) and is not in watch_vs: watched from now on (probe)")
           != std::string::npos, "a shader judged no panel is found at PS t1 by the probe of a blind charge");
