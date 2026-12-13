@@ -184,9 +184,14 @@ namespace edworld
     }
 
   ///\brief the rows edworld's shaders read from the game's buffers: clouds.hlsl and clouds3d.hlsl (b0 object_rows[13],
-  /// b1 frame_rows[336]), list.hlsl (b0 cb0[8], b1 cb1[276])
+  /// b1 frame_rows[335]), list.hlsl (b0 cb0[8], b1 cb1[276])
   inline constexpr std::uint32_t clouds_object_rows{13};
-  inline constexpr std::uint32_t clouds_frame_rows{336};
+  inline constexpr std::uint32_t clouds_frame_rows{335};
+  // The 335-row Odyssey layout keeps exposure and radius, but projection and light move up one row.
+  constexpr auto compact_cloud_frame(std::uint64_t bytes) noexcept -> bool
+    {
+    return bytes == clouds_frame_rows * 16u;
+    }
   inline constexpr std::uint32_t list_cb0_rows{8};
   inline constexpr std::uint32_t list_cb1_rows{276};
 

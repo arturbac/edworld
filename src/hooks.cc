@@ -1281,7 +1281,7 @@ namespace edworld
     std::atomic<bool> atmo_kind_volcanic{};  ///< neon's second table: a neon atmosphere over volcanism
     std::atomic<bool> atmo_kind_cold{};      ///< ammonia's second table: a cold, oversaturated ammonia atmosphere
     std::atomic<ULONGLONG> atmo_kind_since{};
-    // the star's light at the last read (VS b1 row 293): red and blue over green and its level, for the star's wind
+    // the star's light at the last read (VS b1 row 292 or 293): red and blue over green and its level, for the star's wind
     // on the CPU (the substorms) as the shader has it (the oval)
     std::atomic<float> atmo_light_rg{}, atmo_light_bg{}, atmo_light_g{};
     constexpr float atmo_kind_fade_ms{2000.f};
@@ -2014,7 +2014,9 @@ namespace edworld
       j.table_bytes = 0u;
       j.pitch = 0u;
       {
-      float const lr{atmo_float(p, data, 1, 293, 0)}, lg{atmo_float(p, data, 1, 293, 1)}, lb{atmo_float(p, data, 1, 293, 2)};
+      auto const light_row{compact_cloud_frame(p.bytes[1]) ? 292u : 293u};
+      float const lr{atmo_float(p, data, 1, light_row, 0)}, lg{atmo_float(p, data, 1, light_row, 1)},
+                  lb{atmo_float(p, data, 1, light_row, 2)};
       if(lg > 0.f)
         {
         atmo_light_rg.store(lr / lg, std::memory_order_relaxed);
@@ -5117,6 +5119,7 @@ namespace edworld
       ID3D11BlendState * blend{};
       ID3D11RasterizerState * raster{};
       ID3D11Buffer * params{};
+      bool layer_compact{};
       bool tried{};
       bool told{};
       // the volume (PoC)
@@ -5267,6 +5270,12 @@ namespace edworld
       s->pending = true;
       }
 
+    auto cloud_layer_values(bool compact) noexcept -> std::array<float, 8>
+      {
+      auto const & start{start_fields()};
+      return {start.clouds_height, start.clouds_alpha, start.clouds_cover, start.clouds_light, compact ? 1.f : 0.f};
+      }
+
     auto make_clouds(ID3D11DeviceContext * ctx) noexcept -> bool
       {
       if(clouds.tried)
@@ -5298,13 +5307,13 @@ namespace edworld
       raster.DepthClipEnable = TRUE;
       ok = ok and SUCCEEDED(device->CreateRasterizerState(&raster, &clouds.raster));
 
-      float const values[4]{start_fields().clouds_height, start_fields().clouds_alpha, start_fields().clouds_cover, start_fields().clouds_light};
+      auto const values{cloud_layer_values(clouds.layer_compact)};
       D3D11_BUFFER_DESC desc{};
       desc.ByteWidth = sizeof values;
-      desc.Usage = D3D11_USAGE_IMMUTABLE;
+      desc.Usage = D3D11_USAGE_DEFAULT;
       desc.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
       D3D11_SUBRESOURCE_DATA data{};
-      data.pSysMem = values;
+      data.pSysMem = values.data();
       ID3D11Buffer * params{};
       ok = ok and SUCCEEDED(device->CreateBuffer(&desc, &data, &params));
       device->Release();
@@ -5558,6 +5567,7 @@ namespace edworld
       settings_t const & live,
       cb_binding_t const & object,
       cb_binding_t const & frame,
+      bool compact,
       UINT index_count,
       UINT instance_count,
       UINT start_index,
@@ -5608,6 +5618,7 @@ namespace edworld
 
       // the buffer from the settings, the planet as read and the frame (clouds_values.h, the render test's too)
       clouds_frame_t now{};
+      now.compact_frame = compact;
       double const seconds{static_cast<double>(GetTickCount64() - clouds.wind_start) / 1000.};
       now.seconds = static_cast<float>(seconds);
       now.flicker_s = seconds;
@@ -5732,7 +5743,12 @@ namespace edworld
       cb_binding_t game_ps_b1{get_cb(ctx, cb_stage_e::pixel, 1)};
       cb_binding_t game_ps_b4{get_cb(ctx, cb_stage_e::pixel, 4)};
       // the game's buffers handed to the clouds' shaders only when their windows hold the rows those read
-      bool const buffers_fit{cb_fits(object_b, clouds_object_rows) and cb_fits(frame_b, clouds_frame_rows)};
+      D3D11_BUFFER_DESC frame_desc{};
+      if(frame_b.buffer)
+        frame_b.buffer->GetDesc(&frame_desc);
+      auto const frame_bytes{cb_window_bytes(frame_desc.ByteWidth, frame_b.first, frame_b.count)};
+      bool const compact{compact_cloud_frame(frame_bytes)};
+      bool const buffers_fit{cb_fits(object_b, clouds_object_rows) and frame_bytes >= clouds_frame_rows * 16u};
       if(object_b.buffer and frame_b.buffer)
         (void)drawn_or_told("clouds", clouds.misfits, buffers_fit ? misfit_e::none : misfit_e::buffers);
       ID3D11Buffer * const object{buffers_fit ? object_b.buffer : nullptr};
@@ -5741,6 +5757,7 @@ namespace edworld
       if(not clouds.told)
         {
         clouds.told = true;
+        log_line("clouds: frame {} bytes, projection row {}, sunlight row {}", frame_bytes, compact ? 269 : 270, compact ? 292 : 293);
         ID3D11DepthStencilState * depth{};
         UINT stencil{};
         ctx->OMGetDepthStencilState(&depth, &stencil);
@@ -5773,10 +5790,16 @@ namespace edworld
       clouds_timing_t::slot_t * timing{volume_wanted ? start_clouds_timing(ctx) : nullptr};
       bool const volume{volume_wanted and copy_depth(ctx)};
       if(volume)
-        draw_volume(ctx, live, object_b, frame_b, index_count, instance_count, start_index, base_vertex, start_instance);
+        draw_volume(ctx, live, object_b, frame_b, compact, index_count, instance_count, start_index, base_vertex, start_instance);
       stop_clouds_timing(ctx, timing);
       if(not volume and object and frame)
         {
+        if(clouds.layer_compact != compact)
+          {
+          auto const values{cloud_layer_values(compact)};
+          ctx->UpdateSubresource(clouds.params, 0, nullptr, values.data(), 0, 0);
+          clouds.layer_compact = compact;
+          }
         orig_vs_set_shader(ctx, clouds.vs, nullptr, 0);
         ctx->PSSetShader(clouds.ps, nullptr, 0);
         ctx->VSSetConstantBuffers(4, 1, &clouds.params);

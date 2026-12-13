@@ -39,6 +39,7 @@ namespace edworld
     float pixel{1.f};         ///< 2 when the volume is drawn at half size
     float port_width{};       ///< the picture's width, pixels
     float noise_shift{};      ///< the steps' start moved by this, 0..1 (clouds_noise_shift)
+    bool compact_frame{};     ///< 335-row VS b1
     std::array<float, 12> snow{};  ///< the snow's values 112..123 (hooks.cc keeps the eye's way)
     };
 
@@ -135,6 +136,7 @@ namespace edworld
     v[30] = std::max(s.clouds_edge_full_px, s.clouds_edge_hide_px + 0.01f);
     v[31] = std::max(s.clouds_edge_band_px, 0.01f);
     v[32] = std::max(s.clouds_haze, 0.f);
+    v[127] = f.compact_frame ? 1.f : 0.f;
     v[43] = std::clamp(s.clouds_size_var, 0.f, 0.9f);
     // the flicker's phase, wound in double: the shader's float seconds lose the 8 Hz after hours (C23)
     v[91] = static_cast<float>(std::fmod(f.flicker_s * 50.265, 6.283185307179586));

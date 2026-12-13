@@ -70,6 +70,7 @@ namespace
     float seconds{1000.f};
     float day_fade{1.f};
     float show{1.f};  ///< the picture's brightness (the night's: the aurora seen)
+    bool compact_frame{};  ///< 335 rows in the Odyssey atmosphere draw
     };
 
   struct gpu_t
@@ -84,6 +85,7 @@ namespace
     UINT index_count{};
     ID3D11Buffer * object{};
     ID3D11Buffer * frame{};
+    ID3D11Buffer * compact_frame{};
     ID3D11Buffer * clouds{};
     ID3D11ShaderResourceView * depth{};
     ID3D11ShaderResourceView * noise{};
@@ -164,6 +166,7 @@ namespace
     g.ib = make_buffer(g.device, static_cast<UINT>(indices.size() * sizeof(std::uint32_t)), D3D11_BIND_INDEX_BUFFER, indices.data());
     g.object = make_buffer(g.device, 13u * 16u, D3D11_BIND_CONSTANT_BUFFER);
     g.frame = make_buffer(g.device, 336u * 16u, D3D11_BIND_CONSTANT_BUFFER);
+    g.compact_frame = make_buffer(g.device, 335u * 16u, D3D11_BIND_CONSTANT_BUFFER);
     g.clouds = make_buffer(g.device, static_cast<UINT>(clouds_value_count * sizeof(float)), D3D11_BIND_CONSTANT_BUFFER);
     // the scene's depth: nothing in front (reversed depth, 0 = far)
     {
@@ -277,6 +280,10 @@ namespace
     frame[90 * 4 + 1] = 0.004f;
     frame[126 * 4 + 0] = r;
     frame[126 * 4 + 2] = 1.f;
+    // In a 5360-byte capture the projection starts at 269 and sunlight is at 290/292.
+    // The radius and exposure still occupy the original rows.
+    if(s.compact_frame)
+      frame.erase(frame.begin() + 269 * 4, frame.begin() + 270 * 4);
 
     settings_t settings{};
     settings.aurora = s.aurora;
@@ -298,6 +305,7 @@ namespace
     now.flicker_s = s.seconds;
     now.port_width = static_cast<float>(view_w);
     now.pixel = pixel;
+    now.compact_frame = compact_cloud_frame(frame.size() * sizeof(float));
     if(s.snow)
       {
       // on foot, under the clouds: the crystals of the kind, the eye still at its reference
@@ -311,7 +319,8 @@ namespace
     (void)clouds_values(settings, settings, planet, now, values);
 
     g.ctx->UpdateSubresource(g.object, 0, nullptr, object.data(), 0, 0);
-    g.ctx->UpdateSubresource(g.frame, 0, nullptr, frame.data(), 0, 0);
+    ID3D11Buffer * const frame_buffer{s.compact_frame ? g.compact_frame : g.frame};
+    g.ctx->UpdateSubresource(frame_buffer, 0, nullptr, frame.data(), 0, 0);
     g.ctx->UpdateSubresource(g.clouds, 0, nullptr, values.data(), 0, 0);
     g.ctx->RSSetState(g.raster);
     g.ctx->OMSetDepthStencilState(g.no_depth, 0);
@@ -323,7 +332,7 @@ namespace
     g.ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     g.ctx->VSSetShader(g.vs, nullptr, 0);
     g.ctx->PSSetShader(g.ps, nullptr, 0);
-    ID3D11Buffer * const buffers[2]{g.object, g.frame};
+    ID3D11Buffer * const buffers[2]{g.object, frame_buffer};
     g.ctx->VSSetConstantBuffers(0, 2, buffers);
     g.ctx->PSSetConstantBuffers(0, 2, buffers);
     g.ctx->VSSetConstantBuffers(4, 1, &g.clouds);
@@ -642,7 +651,8 @@ auto main(int argc, char ** argv) -> int
   std::string const reference_dir{plain.size() > 1u ? plain[1] : ""};
   CreateDirectoryA(out_dir.c_str(), nullptr);
   gpu_t const g{make_gpu(shaders)};
-  check(g.device and g.vs and g.ps and g.layout and g.rtv and g.staging and g.depth and g.noise, "render: the device, the shaders and the targets made");
+  check(g.device and g.vs and g.ps and g.layout and g.rtv and g.staging and g.depth and g.noise and g.frame and g.compact_frame,
+        "render: the device, the shaders and the targets made");
   if(failures)
     return 1;
 
@@ -758,6 +768,18 @@ auto main(int argc, char ** argv) -> int
                          if(not same)
                            ++failures;
                        }};
+
+  // Leucos A 3 e, looking towards the limb from 440 km. Both layouts must project the same cloud layer.
+  scene_t leucos{.name = "leucos", .kind = atmosphere_kind_e::carbon_dioxide, .radius = 1255458.f,
+                 .eye = {1.f + 440000.f / 1255458.f, 0.f, 0.f}, .look = {0.6f, 0.f, 0.8f}, .aurora = false};
+  auto const original{draw(g, leucos)};
+  leucos.compact_frame = true;
+  auto const compact{draw(g, leucos)};
+  double const difference{mean_difference(original, compact)};
+  std::printf("Leucos A 3 e: 336 vs 335 rows, mean difference %.8f, cover %.5f vs %.5f\n",
+              difference, measure(original).cover, measure(compact).cover);
+  check(measure(compact).finite and measure(compact).cover > 0.0005 and difference < 1e-6,
+        "the same visible clouds over Leucos A 3 e with 335 and 336 frame rows");
 
   for(kind_t const & k: kinds)
     {

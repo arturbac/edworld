@@ -61,6 +61,11 @@ namespace
                   and not edworld::cb_holds(4096u * 16u, 0, 100, 336) and edworld::cb_holds(4096u * 16u, 10, 336, 336)
                   and not edworld::cb_holds(16u, 2, 0, 1),
                 "a buffer's window holds the rows read, or not");
+  static_assert(edworld::cb_holds(335u * 16u, 0, 0, edworld::clouds_frame_rows)
+                  and not edworld::cb_holds(334u * 16u, 0, 0, edworld::clouds_frame_rows)
+                  and edworld::compact_cloud_frame(edworld::cb_window_bytes(4096u * 16u, 16, 335))
+                  and not edworld::compact_cloud_frame(336u * 16u),
+                "the cloud layout follows the bound window, with 335 rows the minimum");
   static_assert(edworld::is_patch_surface(DXGI_FORMAT_R8G8B8A8_TYPELESS) and not edworld::is_patch_surface(DXGI_FORMAT_R8G8B8A8_UINT)
                   and not edworld::is_patch_surface(DXGI_FORMAT_R24G8_TYPELESS),
                 "the patch only on the panels' formats it reads as float");
