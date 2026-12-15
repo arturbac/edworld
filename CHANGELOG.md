@@ -9,9 +9,8 @@
   hold fewer rows than edworld's shader reads`). The panels' and the holograms' shaders the game made anew have their
   new hashes in `watch_vs`, `dump_vs` and `station_vs` (the same code, but for those rows); the war settlement's
   panels' one is matched by its code and not yet seen drawing panels. The cockpit panel family's (the game's "GUI
-  effects" on) is not yet known on that game: its hash in `watch_vs` is the one before, so with GUI effects on those
-  panels are found only by their draws (the log's `not in watch_vs: watched from now on`). edworld no longer fits the
-  game before that update.
+  effects" on) is 9A80F437CC6C9D3C, read off the game's draws with GUI effects on. edworld no longer fits the game
+  before that update.
 
 - The clouds' and the aurora's settings are held to their ranges after each read of the ini (the ranges the clouds
   were drawn with already, the settings table's "(clamped)"): nothing drawn changes; the log's `settings: read again:`

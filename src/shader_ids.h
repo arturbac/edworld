@@ -9,9 +9,10 @@
 namespace edworld
   {
   // the game of 2026-12-08 (build 104330752) made the panels' and the holograms' shaders anew: the same code, but for
-  // the frame's constants (b1) above row 128, one row lower; the family's hash is the last seen before it
+  // the frame's constants (b1) above row 128, one row lower; the family's hash read off its draws with GUI effects on
+  // (2026-12-15)
   ///\brief the cockpit's holo panel family
-  inline constexpr std::uint64_t panel_family_vs{0x81216C77F90DEDD6ull};
+  inline constexpr std::uint64_t panel_family_vs{0x9A80F437CC6C9D3Cull};
   ///\brief the panels with the game's "GUI effects" off
   inline constexpr std::uint64_t panel_plain_vs{0x85CA0AD783DA26B9ull};
   ///\brief the one the game switches the same panels to near a war settlement, surface at PS t1 (2026-10-05)
