@@ -16,10 +16,10 @@ from collections import defaultdict
 # the shaders edworld and EHT stand on: the panels' VS family, the holograms' models, the HUD's composition
 WATCHED = {
     "81216C77F90DEDD6": "panels (VS family)",
-    "1989E6D3B405FDE0": "panels, GUI effects off",
-    "925ACEDA0153AA5B": "panels near a war settlement",
-    "5B0068AF5630F96B": "holograms' models",
-    "5559BD94B6852E83": "HUD's composition (holograms laid over)",
+    "85CA0AD783DA26B9": "panels, GUI effects off",
+    "D3C1A35B5A0136EA": "panels near a war settlement",
+    "11828D7A3FFACCD2": "holograms' models",
+    "8F0406C30FE7F2DC": "HUD's composition (holograms laid over)",
 }
 FIELDS = ["hash", "stage", "size", "model", "inputs", "outputs", "decls", "instructions", "chunks"]
 

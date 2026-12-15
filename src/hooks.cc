@@ -296,15 +296,15 @@ namespace edworld
       };
 
     constexpr std::uint32_t entry_bytes{16u};  // one VB0 instance entry (8 used) per panel draw
-    constexpr std::uint32_t cb1_first_row{268u};
-    constexpr std::uint32_t cb1_rows{8u};  // 268..275; 275 = world-rebase origin
+    constexpr std::uint32_t cb1_first_row{267u};
+    constexpr std::uint32_t cb1_rows{8u};  // 267..274; 274 = world-rebase origin
     constexpr std::uint32_t side_bytes{max_panels * entry_bytes + cb1_rows * 16u};
     constexpr std::uint32_t pool_limit{64u * 1024u * 1024u};
 
     struct slot_t
       {
       ID3D11Buffer * staging{};
-      ID3D11Buffer * side{};  ///< VB0 entries at panel * 16, then cb1 rows 268..275
+      ID3D11Buffer * side{};  ///< VB0 entries at panel * 16, then cb1 rows 267..274
       ID3D11Buffer * pool{};  ///< the frame's t33 record pool, the window of it the panels' records lie in (panel_pool)
       std::uint32_t pool_capacity{};
       std::uint32_t pool_bytes{};  ///< the bytes copied, from pool_base of the game's pool
@@ -523,7 +523,7 @@ namespace edworld
     struct mapped_t
       {
       std::uint8_t const * cb0{};   ///< the cb0 rows of every panel draw
-      std::uint8_t const * side{};  ///< VB0 entries, then cb1 rows 268..275; null when not read
+      std::uint8_t const * side{};  ///< VB0 entries, then cb1 rows 267..274; null when not read
       std::uint8_t const * pool{};  ///< the t33 pool; null when not read
       };
 
@@ -549,7 +549,7 @@ namespace edworld
       {
       if(not m.side or not slot.have_cb1)
         return false;
-      std::memcpy(rebase, m.side + max_panels * entry_bytes + 7u * 16u, 16);  // row 275 = 268 + 7
+      std::memcpy(rebase, m.side + max_panels * entry_bytes + 7u * 16u, 16);  // row 274 = 267 + 7
       return true;
       }
 
@@ -1142,7 +1142,7 @@ namespace edworld
     std::atomic<bool> atmo_kind_volcanic{};  ///< neon's second table: a neon atmosphere over volcanism
     std::atomic<bool> atmo_kind_cold{};      ///< ammonia's second table: a cold, oversaturated ammonia atmosphere
     std::atomic<ULONGLONG> atmo_kind_since{};
-    // the star's light at the last read (VS b1 row 293): red and blue over green and its level, for the star's wind
+    // the star's light at the last read (VS b1 row 292): red and blue over green and its level, for the star's wind
     // on the CPU (the substorms) as the shader has it (the oval)
     std::atomic<float> atmo_light_rg{}, atmo_light_bg{}, atmo_light_g{};
     constexpr float atmo_kind_fade_ms{2000.f};
@@ -1875,7 +1875,7 @@ namespace edworld
       j.table_bytes = 0u;
       j.pitch = 0u;
       {
-      float const lr{atmo_float(p, data, 1, 293, 0)}, lg{atmo_float(p, data, 1, 293, 1)}, lb{atmo_float(p, data, 1, 293, 2)};
+      float const lr{atmo_float(p, data, 1, 292, 0)}, lg{atmo_float(p, data, 1, 292, 1)}, lb{atmo_float(p, data, 1, 292, 2)};
       if(lg > 0.f)
         {
         atmo_light_rg.store(lr / lg, std::memory_order_relaxed);
@@ -2383,7 +2383,7 @@ namespace edworld
         }
       }
 
-    ///\brief once a frame, at its first panel draw: the t33 record pool and cb1 rows 268..275
+    ///\brief once a frame, at its first panel draw: the t33 record pool and cb1 rows 267..274
     auto stage_frame(ID3D11DeviceContext * ctx, slot_t & slot) noexcept -> void
       {
       ID3D11Buffer * cb1{};
@@ -3435,7 +3435,7 @@ namespace edworld
     // The game draws its holograms with one shader (station_vs), each into a 512x512 surface of its own laid over the
     // cockpit: the ship's own (a Kestrel: 27885 indices, record scale 0.0055) and the target's (a commercial outpost: 3576
     // indices, scale 0.0004; 2026-10-21). They come one right after the other; for each draw of such a burst (at most
-    // holo_parts) edworld GPU-copies the VB0 entry and cb1 rows 270..273 (that hologram's camera), and the whole t33 pool,
+    // holo_parts) edworld GPU-copies the VB0 entry and cb1 rows 269..272 (that hologram's camera), and the whole t33 pool,
     // and reads them back without waiting a few frames later. Each hologram has a surface of its own, which the HUD lays
     // over the screen in its pass: the ship's own first, the target's second (4 of 4 whole frames of both CMDRs,
     // 2026-10-21/22; the smallest scale took a Panther's 0.0024 over a construction site's). The target is a draw to the
@@ -3459,9 +3459,9 @@ namespace edworld
     constexpr std::uint32_t holo_parts{6};
     constexpr LONGLONG holo_every_ms{50};
     constexpr LONGLONG holo_burst_ms{3};
-    constexpr std::uint32_t holo_part_bytes{16u + 64u};  // the VB0 entry, then cb1 rows 270..273
+    constexpr std::uint32_t holo_part_bytes{16u + 64u};  // the VB0 entry, then cb1 rows 269..272
     constexpr std::uint32_t holo_side_bytes{holo_parts * holo_part_bytes};
-    constexpr std::uint32_t holo_cb1_row{270u};
+    constexpr std::uint32_t holo_cb1_row{269u};
 
     struct holo_slot_t
       {
@@ -3493,7 +3493,7 @@ namespace edworld
       std::uint32_t search_checks{};
       hologram_view_t view{};
       quat_t q{};
-      float rows[4][4]{};         // cb1 rows 270..273 the view came from, and their buffer's first constant (the log)
+      float rows[4][4]{};         // cb1 rows 269..272 the view came from, and their buffer's first constant (the log)
       std::uint32_t cb_first{};
       LONGLONG view_at{};
       LONGLONG logged_at{};
@@ -4201,7 +4201,7 @@ namespace edworld
         }
       }
 
-    ///\brief GPU copies of what a hologram's draw reads (part p of the burst): VB0 entry, cb1 rows 270..273, the t33 pool
+    ///\brief GPU copies of what a hologram's draw reads (part p of the burst): VB0 entry, cb1 rows 269..272, the t33 pool
     auto holo_copy(ID3D11DeviceContext * ctx, holo_slot_t & s, std::uint32_t p, std::uint32_t start_instance) noexcept -> bool
       {
       if(not s.side)
@@ -4329,7 +4329,7 @@ namespace edworld
         log_line("hologram: {} indices, scale {:.5f}, q {:+.4f} {:+.4f} {:+.4f} {:+.4f} | X {:+.3f} {:+.3f} {:+.3f} Y {:+.3f} {:+.3f} {:+.3f} Z {:+.3f} {:+.3f} {:+.3f}",
                  hs.count, static_cast<double>(hs.scale), hs.q.x, hs.q.y, hs.q.z, hs.q.w, a[0].x, a[0].y, a[0].z, a[1].x, a[1].y, a[1].z, a[2].x, a[2].y, a[2].z);
         auto const & r{hs.rows};
-        log_line("hologram: cb1 first {}, rows 270..273 {:+.4f} {:+.4f} {:+.4f} {:+.4f} | {:+.4f} {:+.4f} {:+.4f} {:+.4f} | {:+.4f} {:+.4f} {:+.4f} {:+.4f} | {:+.4f} {:+.4f} "
+        log_line("hologram: cb1 first {}, rows 269..272 {:+.4f} {:+.4f} {:+.4f} {:+.4f} | {:+.4f} {:+.4f} {:+.4f} {:+.4f} | {:+.4f} {:+.4f} {:+.4f} {:+.4f} | {:+.4f} {:+.4f} "
                  "{:+.4f} {:+.4f}", hs.cb_first, r[0][0], r[0][1], r[0][2], r[0][3], r[1][0], r[1][1], r[1][2], r[1][3], r[2][0], r[2][1], r[2][2],
                  r[2][3], r[3][0], r[3][1], r[3][2], r[3][3]);
         }
@@ -4870,7 +4870,7 @@ namespace edworld
         if(not cbs[c])
           continue;
         format_into(name, "a{}_cb{}", a, c);
-        // a dump_vs draw's buffers whole from their first constant (the hologram's camera is row 270 of cb1)
+        // a dump_vs draw's buffers whole from their first constant (the hologram's camera is row 269 of cb1)
         std::uint64_t const whole{counts[c] ? counts[c] * 16ull : 65536ull};
         std::uint64_t const bytes{looked_into ? whole : std::min<std::uint64_t>(whole, full_cb_bytes)};
         if(looked_into)

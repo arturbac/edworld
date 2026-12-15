@@ -149,7 +149,7 @@ None.
 | `pad_text_samples` | `0` | 0, 1 | (test) `1` = each time the HUD's notice box shows or changes its text, its area is written to `edworld_padtext` beside the log as a sample for learning the pad's digits; `0` = off |
 | `pad_text_read` | `1` | 0, 1 | `1` = the pad's number and the grant's time read from the tower's notice on the HUD: edworld takes them as the pad given, edworld_eht logs whether they agree with EHT's; `0` = off |
 | `pad_text_unsure_sample` | `1` | 0, 1 | a notice whose pad number cannot be read sure gives no pad and a log line; `1` also keeps its picture once in `edworld_padtext` beside the log for learning the digits; `0` = the log line only |
-| `station_vs` | `5B0068AF5630F96B` | a shader hash or 0 | (test) the game's shader for the hologram's model; after a game update that changes it, `0`: edworld finds it by its draws and names it in the log |
+| `station_vs` | `11828D7A3FFACCD2` | a shader hash or 0 | (test) the game's shader for the hologram's model; after a game update that changes it, `0`: edworld finds it by its draws and names it in the log |
 
 ## Jump panel
 
@@ -204,5 +204,5 @@ None.
 | `frame_gap_us` | `2500` | over 0 | a gap between two panel draws longer than this, in microseconds, starts a new frame |
 | `log_all_vs` | `0` | 0, 1 | `1` = the hash of every vertex shader the game creates in the log (discovery) |
 | `context_hook` | `0` | 0, 1, 2 | how the game's context is watched, by edplugin_common's rule: `0` auto (a table of edworld's own for the runtime's own context; in place on a wrapper's table such as 3Dmigoto's, on a table another plugin made with edplugin_common, on a table whose first entries lead mostly to no module and on a table of unknown kind or end), `1` in place, `2` a table of edworld's own unless the table is shorter than the context's interfaces need or of unknown end |
-| `watch_vs` | `81216C77F90DEDD6, 1989E6D3B405FDE0, 925ACEDA0153AA5B` | shader hashes, comma separated | the vertex shaders whose draws are panels: the cockpit holo panels, their GUI-effects-off twin and the one near a war settlement |
-| `dump_vs` | `5B0068AF5630F96B, 5559BD94B6852E83` | shader hashes, comma separated | the vertex shaders a whole-frame dump looks into: their bytecode, buffers and what their pixel shader reads; the target's hologram |
+| `watch_vs` | `81216C77F90DEDD6, 85CA0AD783DA26B9, D3C1A35B5A0136EA` | shader hashes, comma separated | the vertex shaders whose draws are panels: the cockpit holo panels, their GUI-effects-off twin and the one near a war settlement |
+| `dump_vs` | `11828D7A3FFACCD2, 8F0406C30FE7F2DC` | shader hashes, comma separated | the vertex shaders a whole-frame dump looks into: their bytecode, buffers and what their pixel shader reads; the target's hologram |

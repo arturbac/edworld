@@ -81,8 +81,8 @@ namespace edworld
     std::uint32_t context_hook{0};
     ///\brief vertex shaders looked into by a whole-frame dump: their bytecode (kept from creation) and, for each of
     /// their draws, the index and vertex buffers and the t33 record pool are written too, and what their pixel shader
-    /// reads (t0..t7) is listed and copied; the target's hologram: its model drawn to 512x512 surfaces (5B0068AF), laid
-    /// over the scene among the panels (5559BD94) (2026-10-20)
+    /// reads (t0..t7) is listed and copied; the target's hologram: its model drawn to 512x512 surfaces (11828D7A), laid
+    /// over the scene among the panels (8F0406C3) (2026-10-20; the hashes of the game of 2026-12-08)
     std::vector<std::uint64_t> dump_vs{hologram_model_vs, hologram_quad_vs};
     ///\brief edworld's output directory (edloader's log directory, else the dll's); a file `edworld_dump` there
     /// asks for one dump of every panel's interface surface into `edworld_dumps\` (raw rows; size, format and row
@@ -385,7 +385,7 @@ namespace edworld
     /// edworld_padtext once a grant as a sample, with a log line: a case the digits' templates have not met, for
     /// tools/pad_text_digits.py; 0 = the log line only
     std::uint32_t pad_text_unsure_sample{1};
-    ///\brief the vertex shader the game draws the hologram's model with (5B0068AF, 2026-10-20); 0: found by its draws instead
+    ///\brief the vertex shader the game draws the hologram's model with (11828D7A, 2026-12-08); 0: found by its draws instead
     /// (a model shader drawing 1000 indices or more to a 512x512 target) and named in the log - only then, as the game makes
     /// the hologram's shader only when it first shows a station (a search before took another model's, 2026-10-20)
     std::uint64_t station_vs{hologram_model_vs};

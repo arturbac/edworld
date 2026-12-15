@@ -3,7 +3,7 @@
 draw's arguments in the log) and says, for each panel draw, which rectangle of its surface the draw shows and where
 its corners land in clip space - by the arithmetic of the game's panel vertex shader as EDVR transcribed it
 (src/d3d11/fss_panel_vs.h): the atlas coordinate is the LOCAL vertex projected on (n, b) through cb2[6..7]; the
-vertex is placed by its instance record (t33, stride 336: scale, unorm16x4 quaternion, position) less cb1[275] and
+vertex is placed by its instance record (t33, stride 336: scale, unorm16x4 quaternion, position) less cb1[274] and
 projected by cb0[4..7].
 Usage: geometry_dump.py <edworld log> <edworld_dumps dir> [stamp]   (the last dump in the log when no stamp)"""
 import re
@@ -104,7 +104,7 @@ def main():
         print(f"  shows surface x {u0 * sw:.0f}..{u1 * sw:.0f}, y {v0 * sh:.0f}..{v1 * sh:.0f}")
         vb0 = f(f"vb0_s8.bin")
         t33 = f("t33.bin")
-        if cb0 and cb1 and vb0.exists() and t33.exists() and len(cb1) >= 276 * 16:
+        if cb0 and cb1 and vb0.exists() and t33.exists() and len(cb1) >= 275 * 16:
             record = struct.unpack_from("<I", vb0.read_bytes(), 0)[0]
             pool = t33.read_bytes()
             if (record + 1) * 336 <= len(pool):
@@ -113,7 +113,7 @@ def main():
                 q = [(xy & 0xFFFF) * 0.000031 - 1.0, (xy >> 16) * 0.000031 - 1.0,
                      (zw & 0xFFFF) * 0.000031 - 1.0, (zw >> 16) * 0.000031 - 1.0]
                 pos = struct.unpack_from("<3f", pool, record * 336 + 16)
-                rebase = floats(cb1, 275)
+                rebase = floats(cb1, 274)
                 rows = [floats(cb0, r) for r in (4, 5, 6, 7)]
                 print(f"  record {record}: scale {scale:.4f} q ({q[0]:.3f} {q[1]:.3f} {q[2]:.3f} {q[3]:.3f})")
                 for p, uv in zip(locals_, uvs):

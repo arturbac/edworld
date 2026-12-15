@@ -10,7 +10,7 @@ cbuffer object : register(b0)
 
 cbuffer frame : register(b1)
   {
-  float4 frame_rows[336];  // fits.h clouds_frame_rows
+  float4 frame_rows[293];  // fits.h clouds_frame_rows
   };
 
 cbuffer clouds : register(b4)
@@ -133,7 +133,7 @@ ps_in vs_main(vs_in input)
   precise float x = dot(object_rows[9], p);
   precise float y = dot(object_rows[10], p);
   precise float z = dot(object_rows[11], p);
-  output.pos = frame_rows[270] * x + frame_rows[271] * y + frame_rows[272] * z + frame_rows[273];
+  output.pos = frame_rows[269] * x + frame_rows[270] * y + frame_rows[271] * z + frame_rows[272];
   output.view = float3(x, y, z);
   return output;
   }
@@ -391,9 +391,9 @@ float4 clouds_along(ps_in input, float3 ray, float3 centre)
     return 0.f;
 
   // a planet of a few dozen pixels across shows no clouds, only lumps standing out of its edge: none until it is larger
-  // rows 270..272 take a place in the world's axes: the screen's x of one metre is the length of their x, whichever way
+  // rows 269..271 take a place in the world's axes: the screen's x of one metre is the length of their x, whichever way
   // the ship looks. Their x alone also held the turn of the view and the size followed the ship's heading (2026-11-08)
-  float x_scale = length(float3(frame_rows[270].x, frame_rows[271].x, frame_rows[272].x));
+  float x_scale = length(float3(frame_rows[269].x, frame_rows[270].x, frame_rows[271].x));
   float across = 2.f * planet / max(length(centre), planet) * x_scale * cloud_view_width * 0.5f;
   float shown = smoothstep(cloud_hide_px, cloud_full_px, across);
   // out of the edge the layer stands as thin as its height on the screen, a pixel or two of the half size picture whose
@@ -420,7 +420,7 @@ float4 clouds_along(ps_in input, float3 ray, float3 centre)
   float scene = scene_depth.Load(int3(input.pos.xy * cloud_pixel, 0));
   float3 seed = frac(planet / float3(977.f, 1543.f, 2111.f)) * 50.f;
   float inverse_square = 1.f / dot(object_rows[9].xyz, object_rows[9].xyz);
-  float3 sun = -frame_rows[291].xyz;
+  float3 sun = -frame_rows[290].xyz;
   float edge = 0.62f - 0.3f * layer_cover;
 
   // the swirls of the weather change slowly: worked out once for the ray. Not from the middle of its way through the
@@ -482,7 +482,7 @@ float4 clouds_along(ps_in input, float3 ray, float3 centre)
   float start = frac(blue_noise.Load(int3(uint2(input.pos.xy) & 63u, 0)) + cloud_noise_shift);
   // along the ray the place on the screen and the place in the planet's frame change in proportion to t: worked out
   // once for the ray, each step only adds
-  float4 clip_ray = frame_rows[270] * ray.x + frame_rows[271] * ray.y + frame_rows[272] * ray.z;
+  float4 clip_ray = frame_rows[269] * ray.x + frame_rows[270] * ray.y + frame_rows[271] * ray.z;
   float3 turned_ray = (object_rows[9].xyz * ray.x + object_rows[10].xyz * ray.y + object_rows[11].xyz * ray.z) * inverse_square;
   float3 turned_centre = (object_rows[9].xyz * centre.x + object_rows[10].xyz * centre.y + object_rows[11].xyz * centre.z) * inverse_square;
   uint near_storms = kind > 0.f ? storms_near_ray(normalize(turned_ray * enter - turned_centre), normalize(turned_ray * leave - turned_centre)) : 0u;
@@ -505,7 +505,7 @@ float4 clouds_along(ps_in input, float3 ray, float3 centre)
   [loop]
   for(int i = 0; i != steps; ++i, t += step_length)
     {
-    float4 clip = clip_ray * t + frame_rows[273];
+    float4 clip = clip_ray * t + frame_rows[272];
     if(clip.z < scene * clip.w)  // the depth is reversed: the scene stands nearer than this point
       break;
     float3 from_centre = ray * t - centre;
@@ -589,7 +589,7 @@ float4 clouds_along(ps_in input, float3 ray, float3 centre)
 
   // each gain comes in over a layer's height: from the floor up to the top none, above and under it the two
   float gain = lerp(lerp(cloud_under_gain, 1.f, saturate(height_of_eye)), cloud_top_gain, saturate(height_of_eye - 1.f));
-  float3 star = frame_rows[293].xyz;
+  float3 star = frame_rows[292].xyz;
   float strongest = max(max(star.r, star.g), max(star.b, 0.001f));
   star *= max(1.f, cloud_min_light / strongest);
   float3 colour = light * star * tint * cloud_light * frame_rows[90].y * gain;
@@ -602,7 +602,7 @@ float4 clouds_along(ps_in input, float3 ray, float3 centre)
 // within 0.5..2 of 468. The storm's level already holds the wind's push (aurora_level, set on the CPU)
 float aurora_star_wind()
   {
-  float3 star = frame_rows[293].xyz;
+  float3 star = frame_rows[292].xyz;
   float red_over_green = star.r / max(star.g, 1e-6f);
   float blue_over_green = star.b / max(star.g, 1e-6f);
   float activity = red_over_green >= 1.5f || blue_over_green >= 1.3f ? 0.3f : red_over_green >= 1.038f ? 1.f
@@ -826,7 +826,7 @@ float3 aurora_along(ps_in input, float3 ray, float3 centre, out float eye_under)
   float miss = dot(aside, aside);
   if(miss >= ceiling_r * ceiling_r)
     return 0.f;
-  float x_scale = length(float3(frame_rows[270].x, frame_rows[271].x, frame_rows[272].x));
+  float x_scale = length(float3(frame_rows[269].x, frame_rows[270].x, frame_rows[271].x));
   float across = 2.f * planet / max(length(centre), planet) * x_scale * cloud_view_width * 0.5f;
   if(across < cloud_hide_px)
     return 0.f;
@@ -850,7 +850,7 @@ float3 aurora_along(ps_in input, float3 ray, float3 centre, out float eye_under)
 
   float eye_height = length(centre) / planet - 1.f;
   eye_under = eye_height < lerp(cloud_top, cloud_kind_top, kind) ? 1.f : 0.f;
-  float3 sun = -frame_rows[291].xyz;
+  float3 sun = -frame_rows[290].xyz;
   float3 sun_model = normalize(object_rows[9].xyz * sun.x + object_rows[10].xyz * sun.y + object_rows[11].xyz * sun.z);
   float inverse_square = 1.f / dot(object_rows[9].xyz, object_rows[9].xyz);
   float3 turned_ray = (object_rows[9].xyz * ray.x + object_rows[10].xyz * ray.y + object_rows[11].xyz * ray.z) * inverse_square;
@@ -866,7 +866,7 @@ float3 aurora_along(ps_in input, float3 ray, float3 centre, out float eye_under)
   float wind = aurora_star_wind();
   float level = aurora_level;
   float time = cloud_wind_seconds;
-  float4 clip_ray = frame_rows[270] * ray.x + frame_rows[271] * ray.y + frame_rows[272] * ray.z;
+  float4 clip_ray = frame_rows[269] * ray.x + frame_rows[270] * ray.y + frame_rows[271] * ray.z;
   float scene = scene_depth.Load(int3(input.pos.xy * cloud_pixel, 0));
   float start = frac(blue_noise.Load(int3(uint2(input.pos.xy) & 63u, 0)) + cloud_noise_shift);
   // more from in or near the shell, where the thin curtains stand close
@@ -883,7 +883,7 @@ float3 aurora_along(ps_in input, float3 ray, float3 centre, out float eye_under)
     int n = first ? steps_a : steps - steps_a;
     float step_length = span / n;
     float t = from + step_length * ((first ? i : i - steps_a) + start);
-    float4 clip = clip_ray * t + frame_rows[273];
+    float4 clip = clip_ray * t + frame_rows[272];
     if(clip.z < scene * clip.w)  // the depth is reversed: the scene stands nearer
       {
       if(first)
@@ -952,7 +952,7 @@ float4 snow_along(ps_in input, float3 ray, float3 centre)
   float3 east = cross(float3(0.f, 1.f, 0.f), up);
   east = dot(east, east) > 1e-6f ? normalize(east) : float3(1.f, 0.f, 0.f);
   float3 north = cross(up, east);
-  float3 sun = -frame_rows[291].xyz;
+  float3 sun = -frame_rows[290].xyz;
   float3 sun_model = normalize(object_rows[9].xyz * sun.x + object_rows[10].xyz * sun.y + object_rows[11].xyz * sun.z);
 
   // how much cloud over the eye: the weather there as the clouds straight above have it (clouds_along: the place wound
@@ -977,17 +977,17 @@ float4 snow_along(ps_in input, float3 ray, float3 centre)
   if(day <= 0.f)
     return 0.f;
   float3 tint = lerp(float3(1.f, 1.f, 1.f), float3(cloud_tint_r, cloud_tint_g, cloud_tint_b), kind);
-  float3 light = frame_rows[293].xyz * tint * day * kind * frame_rows[90].y;
+  float3 light = frame_rows[292].xyz * tint * day * kind * frame_rows[90].y;
 
   float3 ray_model = normalize((object_rows[9].xyz * ray.x + object_rows[10].xyz * ray.y + object_rows[11].xyz * ray.z) * inverse_square);
   float toward = saturate(dot(ray_model, sun_model));
-  float4 clip_ray = frame_rows[270] * ray.x + frame_rows[271] * ray.y + frame_rows[272] * ray.z;
+  float4 clip_ray = frame_rows[269] * ray.x + frame_rows[270] * ray.y + frame_rows[271] * ray.z;
   float scene = scene_depth.Load(int3(input.pos.xy * cloud_pixel, 0));
 
   // the haze: the way to the ground (the depth is reversed: the scene nearer where clip.z < scene clip.w), found by
   // halving; a ray meeting none goes snow_sky_m
   float way = snow_sky_m;
-  float4 far_clip = clip_ray * snow_sky_m + frame_rows[273];
+  float4 far_clip = clip_ray * snow_sky_m + frame_rows[272];
   if(far_clip.z < scene * far_clip.w)
     {
     float lo = 0.f, hi = snow_sky_m;
@@ -995,7 +995,7 @@ float4 snow_along(ps_in input, float3 ray, float3 centre)
     for(int k = 0; k != 6; ++k)
       {
       float mid = 0.5f * (lo + hi);
-      float4 c = clip_ray * mid + frame_rows[273];
+      float4 c = clip_ray * mid + frame_rows[272];
       if(c.z < scene * c.w)
         hi = mid;
       else
@@ -1023,7 +1023,7 @@ float4 snow_along(ps_in input, float3 ray, float3 centre)
   float3 side = normalize(cross(dir, abs(dir.z) < 0.99f ? float3(0.f, 0.f, 1.f) : float3(1.f, 0.f, 0.f)));
   float3 rise = cross(side, dir);
   // a pixel's angle: a crystal is never drawn smaller than half a pixel, so it does not flicker
-  float x_scale = length(float3(frame_rows[270].x, frame_rows[271].x, frame_rows[272].x));
+  float x_scale = length(float3(frame_rows[269].x, frame_rows[270].x, frame_rows[271].x));
   float pixel_angle = 2.f * cloud_pixel / max(cloud_view_width * x_scale, 1.f);
 
   float glow = 0.f;

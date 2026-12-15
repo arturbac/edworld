@@ -55,7 +55,7 @@ namespace edworld
     return aurora_colours_table[static_cast<std::size_t>(kind) - 1u];
     }
 
-  ///\brief how active the star is for its class, read off the red over green of its light in the game (VS b1 row 293,
+  ///\brief how active the star is for its class, read off the red over green of its light in the game (VS b1 row 292,
   /// one value per class: M 1.044, K 1.032, G 1.012, F 1.003, A and hotter 0.982, brown dwarfs 0.67..2.43, median
   /// 2.04; 80 planets 2026-11-15), the bounds half way between: brown dwarfs 0.3, M 1, K 0.6, G 0.5, F 0.3, hotter
   /// 0.1 (no convective envelope). A brown dwarf's light is also bluer than any star's (2026-11-18, the same table: T and

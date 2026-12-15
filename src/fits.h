@@ -184,11 +184,11 @@ namespace edworld
     }
 
   ///\brief the rows edworld's shaders read from the game's buffers: clouds.hlsl and clouds3d.hlsl (b0 object_rows[13],
-  /// b1 frame_rows[336]), list.hlsl (b0 cb0[8], b1 cb1[276])
+  /// b1 frame_rows[293]), list.hlsl (b0 cb0[8], b1 cb1[275])
   inline constexpr std::uint32_t clouds_object_rows{13};
-  inline constexpr std::uint32_t clouds_frame_rows{336};
+  inline constexpr std::uint32_t clouds_frame_rows{293};
   inline constexpr std::uint32_t list_cb0_rows{8};
-  inline constexpr std::uint32_t list_cb1_rows{276};
+  inline constexpr std::uint32_t list_cb1_rows{275};
 
   ///\brief list.hlsl's record_t at the game's t33 (a structured buffer of this stride)
   inline constexpr std::uint32_t record_stride{336};

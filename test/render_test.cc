@@ -255,25 +255,25 @@ namespace
     for(int i{}; i != 3; ++i)
       for(int k{}; k != 4; ++k)
         object[(9 + i) * 4 + k] = rows[i][k];
-    // the frame's: 270..273 the projection (reversed depth, from the eye's axes), 291 the light's way, 293 its colour
+    // the frame's: 269..272 the projection (reversed depth, from the eye's axes), 290 the light's way, 292 its colour
     // (a G star), 90 y the exposure, 126 the radius and the game's fade
-    std::vector<float> frame(336 * 4, 0.f);
+    std::vector<float> frame(293 * 4, 0.f);
     float const rx[3]{right.x, right.y, right.z}, ux[3]{up.x, up.y, up.z}, fx[3]{forward.x, forward.y, forward.z};
     for(int i{}; i != 3; ++i)
       {
-      frame[(270 + i) * 4 + 0] = sx * rx[i];
-      frame[(270 + i) * 4 + 1] = sy * ux[i];
-      frame[(270 + i) * 4 + 2] = 0.f;
-      frame[(270 + i) * 4 + 3] = fx[i];
+      frame[(269 + i) * 4 + 0] = sx * rx[i];
+      frame[(269 + i) * 4 + 1] = sy * ux[i];
+      frame[(269 + i) * 4 + 2] = 0.f;
+      frame[(269 + i) * 4 + 3] = fx[i];
       }
-    frame[273 * 4 + 2] = 1.f;
+    frame[272 * 4 + 2] = 1.f;
     vec_t const sun{normalized(s.sun)};
-    frame[291 * 4 + 0] = -sun.x;
-    frame[291 * 4 + 1] = -sun.y;
-    frame[291 * 4 + 2] = -sun.z;
-    frame[293 * 4 + 0] = 480.f;
-    frame[293 * 4 + 1] = 468.f;
-    frame[293 * 4 + 2] = 440.f;
+    frame[290 * 4 + 0] = -sun.x;
+    frame[290 * 4 + 1] = -sun.y;
+    frame[290 * 4 + 2] = -sun.z;
+    frame[292 * 4 + 0] = 480.f;
+    frame[292 * 4 + 1] = 468.f;
+    frame[292 * 4 + 2] = 440.f;
     frame[90 * 4 + 1] = 0.004f;
     frame[126 * 4 + 0] = r;
     frame[126 * 4 + 2] = 1.f;

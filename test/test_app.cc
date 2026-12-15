@@ -2126,7 +2126,7 @@ int main()
     std::fprintf(ini, "next = %ls\n", next);
   std::fprintf(ini, "patch = 2\npatch_surface = 512x128\npatch_x = 256\npatch_y = 64\npatch_width = 100\npatch_height = 50\npatch_emblem_height = 40\nedsm = %d\n"
                     "list_x = 256\nlist_top = 96\nlist_width = 200\nlist_rows = 3\nlist_text = 10\n", GetEnvironmentVariableW(L"EDWORLD_TEST_EDSM", nullptr, 0) ? 1 : 0);
-  std::fprintf(ini, "watch_vs = %016llX, 1989E6D3B405FDE0\nlog_interval_ms = 1\nlog_all_vs = 1\n",
+  std::fprintf(ini, "watch_vs = %016llX, 85CA0AD783DA26B9\nlog_interval_ms = 1\nlog_all_vs = 1\n",
                static_cast<unsigned long long>(watched));
   if constexpr(with_eht)
     std::fprintf(ini, "shm_dir = %ls\n", shm_dir.c_str());
@@ -2382,9 +2382,9 @@ int main()
   ID3D11ShaderResourceView * pool_srv{};
   dev->CreateShaderResourceView(pool, nullptr, &pool_srv);
 
-  // cb1: 276 rows, row 275 = the world-rebase origin (0.5, 0.5, 0.5)
-  float cb1_rows[276][4]{};
-  cb1_rows[275][0] = cb1_rows[275][1] = cb1_rows[275][2] = 0.5f;
+  // cb1: 275 rows, row 274 = the world-rebase origin (0.5, 0.5, 0.5)
+  float cb1_rows[275][4]{};
+  cb1_rows[274][0] = cb1_rows[274][1] = cb1_rows[274][2] = 0.5f;
   D3D11_BUFFER_DESC c1d{sizeof cb1_rows, D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
   D3D11_SUBRESOURCE_DATA c1init{cb1_rows, 0, 0};
   ID3D11Buffer * cb1{};

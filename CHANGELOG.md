@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The game of 2026-12-08 (build 104330752): its frame's constants (b1) lost a row below row 270, so every row edworld
+  reads above 128 is one lower - the clouds', the aurora's and the snow's projection (269..272), the light's way (290)
+  and colour (292), the panels' and the jump panel list's world-rebase origin (274) and the holograms' camera
+  (269..272). The clouds were not drawn on that game (the log's `clouds: not drawn while the game's constant buffers
+  hold fewer rows than edworld's shader reads`). The panels' and the holograms' shaders the game made anew have their
+  new hashes in `watch_vs`, `dump_vs` and `station_vs` (the same code, but for those rows); the war settlement's
+  panels' one is matched by its code and not yet seen drawing panels. The cockpit panel family's (the game's "GUI
+  effects" on) is not yet known on that game: its hash in `watch_vs` is the one before, so with GUI effects on those
+  panels are found only by their draws (the log's `not in watch_vs: watched from now on`). edworld no longer fits the
+  game before that update.
+
 - The clouds' and the aurora's settings are held to their ranges after each read of the ini (the ranges the clouds
   were drawn with already, the settings table's "(clamped)"): nothing drawn changes; the log's `settings: read again:`
   line shows the values held, and a change of `clouds_steps` between two values out of 1..256 is no longer told as

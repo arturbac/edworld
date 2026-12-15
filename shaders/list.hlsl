@@ -1,7 +1,7 @@
 // edworld: the list under the jump panel, drawn right after the game's draw of the panel, as a quad of its own in
 // the panel's plane. The game's resources of that draw are still bound and are read as its vertex shader reads them
 // (EDVR's transcription, src/d3d11/fss_panel_vs.h): the instance record at t33 (scale, unorm16x4 orientation,
-// position), the world-rebase origin cb1[275], the clip rows cb0[4..7]; the instance index comes from the game's
+// position), the world-rebase origin cb1[274], the clip rows cb0[4..7]; the instance index comes from the game's
 // own instance stream (VB0, its start instance). The quad's corners are local points (list_cb.corner), the list's
 // box carried by the panel's map under its edge. The pixel shader samples the list's texture (premultiplied) and
 // scales it by the surface's alpha at the gate, so the list goes and comes with the panel.
@@ -12,7 +12,7 @@ cbuffer game_cb0 : register(b0)
 
 cbuffer game_cb1 : register(b1)
   {
-  float4 cb1[276];  // fits.h list_cb1_rows
+  float4 cb1[275];  // fits.h list_cb1_rows
   };
 
 struct record_t
@@ -71,7 +71,7 @@ vs_out vs_main(uint2 inst : INSTANCEINDEX, uint vid : SV_VertexID)
   uint k = order[vid];
   record_t r = records[inst.x];
   float4 q = decode_quat(r.quat_xy, r.quat_zw);
-  float3 world = quat_rotate(q, corner[k].xyz) * r.scale + (r.pos - cb1[275].xyz);
+  float3 world = quat_rotate(q, corner[k].xyz) * r.scale + (r.pos - cb1[274].xyz);
   float4 w4 = float4(world, 1.0);
   vs_out o;
   o.pos = float4(dot(cb0[4], w4), dot(cb0[5], w4), dot(cb0[6], w4), dot(cb0[7], w4));

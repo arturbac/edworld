@@ -8,16 +8,18 @@
 
 namespace edworld
   {
+  // the game of 2026-12-08 (build 104330752) made the panels' and the holograms' shaders anew: the same code, but for
+  // the frame's constants (b1) above row 128, one row lower; the family's hash is the last seen before it
   ///\brief the cockpit's holo panel family
   inline constexpr std::uint64_t panel_family_vs{0x81216C77F90DEDD6ull};
   ///\brief the panels with the game's "GUI effects" off
-  inline constexpr std::uint64_t panel_plain_vs{0x1989E6D3B405FDE0ull};
+  inline constexpr std::uint64_t panel_plain_vs{0x85CA0AD783DA26B9ull};
   ///\brief the one the game switches the same panels to near a war settlement, surface at PS t1 (2026-10-05)
-  inline constexpr std::uint64_t panel_settlement_vs{0x925ACEDA0153AA5Bull};
+  inline constexpr std::uint64_t panel_settlement_vs{0xD3C1A35B5A0136EAull};
   ///\brief the hologram's models (the own ship's and the target's), each into a 512x512 surface (2026-10-20)
-  inline constexpr std::uint64_t hologram_model_vs{0x5B0068AF5630F96Bull};
+  inline constexpr std::uint64_t hologram_model_vs{0x11828D7A3FFACCD2ull};
   ///\brief the quad that lays the holograms' surfaces over the scene among the panels (2026-10-20)
-  inline constexpr std::uint64_t hologram_quad_vs{0x5559BD94B6852E83ull};
+  inline constexpr std::uint64_t hologram_quad_vs{0x8F0406C30FE7F2DCull};
   ///\brief the HUD's text shader, which writes the galaxy map's labels too (2026-11-16)
   inline constexpr std::uint64_t galmap_text_vs{0x1012E00B3CB44469ull};
   ///\brief the game's shell of the atmosphere over a planet: where the planet is and how large

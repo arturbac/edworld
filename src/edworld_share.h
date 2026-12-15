@@ -34,7 +34,7 @@ namespace edworld
     /// was read (flags bit 0), else their w column alone
     float anchor_clip[4];
     ///\brief from the instance record (VS t33, through the VB0 instance entry): the panel's place relative to
-    /// the world-rebase origin (record position - VS cb1[275]), its uniform scale and orientation (x, y, z, w)
+    /// the world-rebase origin (record position - VS cb1[274]), its uniform scale and orientation (x, y, z, w)
     float position[3];
     float scale;
     float orientation[4];
@@ -54,7 +54,7 @@ namespace edworld
     std::int64_t unix_ms;       ///< wall clock at publish
     std::uint32_t writer_pid;   ///< Windows process id of the game
     std::uint32_t panel_count;
-    float rebase[4];  ///< VS cb1 row 275 of the frame: the world-rebase origin the positions are relative to
+    float rebase[4];  ///< VS cb1 row 274 of the frame: the world-rebase origin the positions are relative to
     std::uint32_t pool_bytes;  ///< size of the instance record pool copied for the frame
     std::uint32_t reserved;
     panel_t panels[max_panels];

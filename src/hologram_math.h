@@ -1,9 +1,10 @@
 // edworld — the target's hologram (PoC): the orientation the game draws its model with, as directions in the ship's
 // frame; pure arithmetic, no D3D, testable anywhere.
 //
-// Read off the game on 2026-10-20 (vertex shader 5B0068AF5630F96B, disassembled): the model's vertex v goes to
-// q v q* scaled by the record's scale, plus the record's position less the world-rebase origin (cb1 row 275), then
-// through cb1 rows 270..273 (one row per coordinate, row 273 the translation) to clip space. The record is the
+// Read off the game on 2026-10-20 (vertex shader 5B0068AF5630F96B, disassembled; the game of 2026-12-08 has it as
+// 11828D7A3FFACCD2, the same but for the frame's rows above 128, one lower): the model's vertex v goes to
+// q v q* scaled by the record's scale, plus the record's position less the world-rebase origin (cb1 row 274), then
+// through cb1 rows 269..272 (one row per coordinate, row 272 the translation) to clip space. The record is the
 // 336-byte one the panels have (VB0 entry -> index -> VS t33), q as 4 x unorm16 at byte 8, each u / 32767 - 1.
 #pragma once
 
@@ -73,7 +74,7 @@ namespace edworld
     vec3_t right, up, forward;
     };
 
-  ///\brief the camera of cb1 rows 270..273 (clip = x row270 + y row271 + z row272 + row273): clip x, y, z and w are each
+  ///\brief the camera of cb1 rows 269..272 (clip = x row269 + y row270 + z row271 + row272): clip x, y, z and w are each
   /// a column; forward is the w column for a perspective (w grows with depth), the z column for an orthographic one (w
   /// constant). Right and up are made square to forward; none when the rows are degenerate.
   [[nodiscard]]

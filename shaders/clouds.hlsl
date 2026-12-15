@@ -1,7 +1,7 @@
 // edworld (PoC, clouds): a layer of clouds over a planet the game gives none. Drawn right after the game's own shell
 // of the atmosphere, with what that draw has bound: its unit sphere, its object constants at b0 (rows 9..11 turn and
-// scale the sphere and place it, in metres from the camera) and its frame constants at b1 - rows 270..273 the
-// projection, 291 the light's direction, 293 its colour, 90 and 126 the game's exposure and fade, as its own cloud
+// scale the sphere and place it, in metres from the camera) and its frame constants at b1 - rows 269..272 the
+// projection, 290 the light's direction, 292 its colour, 90 and 126 the game's exposure and fade, as its own cloud
 // layer reads them. The clouds themselves are worked out here, from noise on the sphere.
 cbuffer object : register(b0)
   {
@@ -10,7 +10,7 @@ cbuffer object : register(b0)
 
 cbuffer frame : register(b1)
   {
-  float4 frame_rows[336];  // fits.h clouds_frame_rows
+  float4 frame_rows[293];  // fits.h clouds_frame_rows
   };
 
 cbuffer clouds : register(b4)
@@ -43,7 +43,7 @@ ps_in vs_main(vs_in input)
   precise float x = dot(object_rows[9], p);
   precise float y = dot(object_rows[10], p);
   precise float z = dot(object_rows[11], p);
-  output.pos = frame_rows[270] * x + frame_rows[271] * y + frame_rows[272] * z + frame_rows[273];
+  output.pos = frame_rows[269] * x + frame_rows[270] * y + frame_rows[271] * z + frame_rows[272];
   output.view = float3(x, y, z);
   output.dir = normalize(input.pos);
   output.normal = float3(
@@ -112,7 +112,7 @@ float4 ps_main(ps_in input) : SV_TARGET
   density *= smoothstep(0.f, 0.25f, abs(dot(normal, normalize(input.view))));
   // the wrap of the light past the terminator the game's own layer reads at row 128, which the game leaves empty
   // over a planet with no layer - its values at one that has
-  float light = saturate(dot(normal, -frame_rows[291].xyz) * 0.85f + 0.15f);
-  float3 colour = frame_rows[293].xyz * light * cloud_light * frame_rows[90].y;
+  float light = saturate(dot(normal, -frame_rows[290].xyz) * 0.85f + 0.15f);
+  float3 colour = frame_rows[292].xyz * light * cloud_light * frame_rows[90].y;
   return float4(colour, density * cloud_alpha * frame_rows[126].z);
   }
