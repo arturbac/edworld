@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
+edworld for the game of 2026-12-08: the clouds, the aurora, the snow, the panels and the holograms on that game.
+
+- edloader 1.4.0 in the zip.
 - The game of 2026-12-08 (build 104330752): its frame's constants (b1) lost a row below row 270, so every row edworld
   reads above 128 is one lower - the clouds', the aurora's and the snow's projection (269..272), the light's way (290)
   and colour (292), the panels' and the jump panel list's world-rebase origin (274) and the holograms' camera
