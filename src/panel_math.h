@@ -343,6 +343,14 @@ namespace edworld
     return {placeholder ? most : std::min(count, most), from_edsm or placeholder ? 1u : 0u};
     }
 
+  ///\brief whether EDSM's list has its source line, by list_source (mode): 0 none, 1 the age alone (none when the age
+  /// is not known, updated_unix_s 0 or less), 2 or more the source and the age
+  [[nodiscard]]
+  constexpr auto edsm_source_row(std::uint32_t mode, std::int64_t updated_unix_s) noexcept -> bool
+    {
+    return mode != 0 and (mode != 1 or updated_unix_s > 0);
+    }
+
   ///\brief the list box's height for those rows, in pixels
   [[nodiscard]]
   constexpr auto list_height(list_lines_t const & l, float line, float pad) noexcept -> float

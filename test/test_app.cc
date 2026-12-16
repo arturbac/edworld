@@ -1380,6 +1380,10 @@ int main()
   check(std::fabs(edworld::list_height(one, 58.f, 15.f) - 88.f) < 0.01f and
           std::fabs(edworld::list_height(seven_edsm, 58.f, 15.f) - 494.f) < 0.01f,
         "list: the box as high as its rows");
+  static_assert(not edworld::edsm_source_row(0u, 1000) and edworld::edsm_source_row(1u, 1000)
+                  and not edworld::edsm_source_row(1u, 0) and edworld::edsm_source_row(2u, 1000)
+                  and edworld::edsm_source_row(2u, 0) and edworld::edsm_source_row(7u, 0),
+                "list: EDSM's source row by list_source: none at 0, at 1 only with a known age, at 2 always");
   }
   // a pixel from the settings: negative, NaN and past the surface held to it
   {

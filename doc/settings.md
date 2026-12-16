@@ -177,9 +177,16 @@ None.
 | `list_x` | `1540` |  | the list's horizontal centre, in the panel surface's pixels |
 | `list_top` | `500` |  | the list's top edge, in the panel surface's pixels, past the panel's edge |
 | `list_width` | `2200` | 64..4096 (clamped) | the list's box at its widest, in the panel surface's pixels; the box is as wide as its rows |
-| `list_rows` | `7` | 1 and more (clamped) | factions listed at most (EDSM's source line comes on top of them) |
+| `list_rows` | `7` | 1 and more (clamped) | factions listed at most (EDSM's source line, when list_source shows it, comes on top of them) |
 | `list_text` | `50` | 8..64 (clamped) | the list's text height, in the panel surface's pixels; the font is made at the first patch |
 | `list_gain` | `0.8` | 0 and more | the list's colours times this in the cockpit (its target is HDR: white text there blooms more than the panel's own) |
+| `list_source` | `2` | 0, 1, 2 | the source line under EDSM's list: `2` = `from EDSM, updated 3 h ago`, `1` = `updated 3 h ago` (none when EDSM gives no age), `0` = none |
+| `list_federation_colour` | `D9534F` | RRGGBB | the list's names of the Federation's factions |
+| `list_empire_colour` | `4A90D9` | RRGGBB | the list's names of the Empire's factions |
+| `list_alliance_colour` | `3CB371` | RRGGBB | the list's names of the Alliance's factions |
+| `list_independent_colour` | `C8C8C8` | RRGGBB | the list's names of the independent factions and any other |
+| `list_influence_colour` | `E0E0E0` | RRGGBB | the list's influence and the controlling faction's star |
+| `list_states_colour` | `9AA0A6` | RRGGBB | the list's states and its source line |
 
 ## Other
 

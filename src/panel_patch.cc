@@ -471,34 +471,34 @@ namespace edworld
       return static_cast<std::int64_t>((t - 116444736000000000ull) / 10000000ull);
       }
 
-    ///\brief the destination's factions in a box under the panel: the trend at the last tick, the controlling one
-    /// starred, name, influence, states; EDSM's list says so in its last row, with the age of its data. In test mode
-    /// with nothing to list, placeholder rows show where the box goes
-    ///\brief the EDSM source line (and the test's), empty when the list is the data source's
-    auto source_line(faction_list_t const & list, bool placeholder, std::uint32_t rows, float size, char (&buf)[128]) -> bool
+    ///\brief the EDSM source line (and the test's), empty when the list is the data source's or edsm_source_row
+    /// (list_source as mode) says none: 2 the source and the age, 1 the age alone
+    auto source_line(faction_list_t const & list, bool placeholder, std::uint32_t mode, std::uint32_t rows, float size,
+                     char (&buf)[128]) -> bool
       {
       if(placeholder)
         format_into(buf, "list test: {} rows at most, text {:.0f} px", rows, static_cast<double>(size));
-      else if(list.source != list_source_e::edsm)
+      else if(list.source != list_source_e::edsm or not edsm_source_row(mode, list.updated_unix_s))
         return false;
       else if(list.updated_unix_s <= 0)
         format_into(buf, "from EDSM");
       else
         {
+        char const * const from{mode == 1 ? "updated" : "from EDSM, updated"};
         std::int64_t const age{std::max<std::int64_t>(0, unix_now() - list.updated_unix_s)};
         if(age < 3600)
-          format_into(buf, "from EDSM, updated {} min ago", static_cast<long long>(age / 60));
+          format_into(buf, "{} {} min ago", from, static_cast<long long>(age / 60));
         else if(age < 48 * 3600)
-          format_into(buf, "from EDSM, updated {} h ago", static_cast<long long>(age / 3600));
+          format_into(buf, "{} {} h ago", from, static_cast<long long>(age / 3600));
         else
-          format_into(buf, "from EDSM, updated {} days ago", static_cast<long long>(age / 86400));
+          format_into(buf, "{} {} days ago", from, static_cast<long long>(age / 86400));
         }
       return true;
       }
 
     ///\brief the destination's factions in a black box, as wide as its rows and centred on centre_x: the trend at the
     /// last tick, the controlling one starred, name, influence, states; EDSM's list says so in its last row, with the
-    /// age of its data. In test mode with nothing to list, placeholder rows show where the box goes. The box is at
+    /// age of its data, as list_source has it. In test mode with nothing to list, placeholder rows show where the box goes. The box is at
     /// most s.list_width wide. Returns its height
     auto draw_list(ImDrawList * dl, settings_t const & s, faction_list_t const & list, bool test, float centre_x, float top) -> float
       {
@@ -508,7 +508,8 @@ namespace edworld
       float const line{std::round(size * 1.15f)};
       float const pad{std::round(size * 0.3f)};
       bool const placeholder{test and list.count == 0};
-      list_lines_t const lines{list_lines(list.count, list.source == list_source_e::edsm, placeholder, s.list_rows)};
+      bool const edsm_line{list.source == list_source_e::edsm and edsm_source_row(s.list_source, list.updated_unix_s)};
+      list_lines_t const lines{list_lines(list.count, edsm_line, placeholder, s.list_rows)};
       std::uint32_t const source_rows{lines.source};
       std::uint32_t const rows{lines.factions};
       std::uint32_t const shown{lines.factions};
@@ -541,7 +542,7 @@ namespace edworld
       if(states_w > 0.f)
         inner += 2.f * cw + states_w;
       char source[128];
-      bool const with_source{source_line(list, placeholder, rows, size, source) and source_rows != 0};
+      bool const with_source{source_line(list, placeholder, s.list_source, rows, size, source) and source_rows != 0};
       if(with_source)
         inner = std::max(inner, 2.f * cw + width(source));
       float const box_w{std::min(inner + 2.f * pad, s.list_width)};
@@ -576,20 +577,25 @@ namespace edworld
         else if(row.trend == 2u)
           dl->AddRectFilled(ImVec2{cx - half, mid - std::max(1.f, size * 0.05f)}, ImVec2{cx + half, mid + std::max(1.f, size * 0.05f)}, grey);
         if(row.controlling)
-          dl->AddText(r.font, size, ImVec2{x_star, y}, im_colour(0xe0e0e0u), "*");
-        std::uint32_t const tint{row.allegiance >= 1u and row.allegiance <= 3u ? colour_of(static_cast<allegiance_e>(row.allegiance)) : 0xc8c8c8u};
+          dl->AddText(r.font, size, ImVec2{x_star, y}, im_colour(s.list_influence_colour), "*");
+        std::uint32_t const tint{row.allegiance == 1u   ? s.list_federation_colour
+                                 : row.allegiance == 2u ? s.list_empire_colour
+                                 : row.allegiance == 3u ? s.list_alliance_colour
+                                                        : s.list_independent_colour};
         ImVec4 const name_clip{x_name, y, x_name + name_w, y + line};
         dl->AddText(r.font, size, ImVec2{x_name, y}, im_colour(tint), row.name, nullptr, 0.f, &name_clip);
         format_into(buf, "{:.1f}%", static_cast<double>(row.influence) * 100.0);
-        dl->AddText(r.font, size, ImVec2{x_influence - width(buf), y}, im_colour(0xe0e0e0u), buf);
+        dl->AddText(r.font, size, ImVec2{x_influence - width(buf), y}, im_colour(s.list_influence_colour), buf);
         if(row.states[0] != '\0')
           {
           ImVec4 const states_clip{x_states, y, right - pad, y + line};
-          dl->AddText(r.font, size, ImVec2{x_states, y}, grey, row.states, nullptr, 0.f, &states_clip);
+          dl->AddText(r.font, size, ImVec2{x_states, y}, im_colour(s.list_states_colour), row.states, nullptr, 0.f,
+                      &states_clip);
           }
         }
       if(with_source)
-        dl->AddText(r.font, size, ImVec2{x_name, top + pad + static_cast<float>(shown) * line}, grey, source);
+        dl->AddText(r.font, size, ImVec2{x_name, top + pad + static_cast<float>(shown) * line},
+                    im_colour(s.list_states_colour), source);
       return bottom - top;
       }
 

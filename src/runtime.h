@@ -133,6 +133,16 @@ namespace edworld
     float list_gain{0.8f};
     ///\brief how much the list's box covers what is behind it, 0 nothing to 1 all
     float list_alpha{0.65f};
+    ///\brief the source line under EDSM's list: 2 = "from EDSM, updated N h ago", 1 = "updated N h ago", 0 = none
+    std::uint32_t list_source{2};
+    ///\brief the list's colours (RRGGBB): the factions' names by allegiance (independent: the independents and any
+    /// other), their influence, their states and the source line
+    std::uint32_t list_federation_colour{0xd9534fu};
+    std::uint32_t list_empire_colour{0x4a90d9u};
+    std::uint32_t list_alliance_colour{0x3cb371u};
+    std::uint32_t list_independent_colour{0xc8c8c8u};
+    std::uint32_t list_influence_colour{0xe0e0e0u};
+    std::uint32_t list_states_colour{0x9aa0a6u};
     ///\brief a layer of clouds drawn after the game's shell of the atmosphere
     bool clouds{true};
     ///\brief over the surface, as a part of the planet's radius

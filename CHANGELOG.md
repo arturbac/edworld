@@ -6,6 +6,12 @@
   rows the clouds read, and which rows those are: a game update that changes that size shows there. The render test
   draws Leucos A 3 e from 440 km, the view of aie1123's report on the game of 2026-12-08 (edworld PR #6, thanks), and
   checks the clouds are seen there.
+- The factions list under the jump panel (CMDR-Evolution's request, edworld issue #3): `list_source` sets its source
+  line under EDSM's list (`2` = `from EDSM, updated 3 h ago` as before, `1` = `updated 3 h ago` alone, `0` = none),
+  and `list_federation_colour`, `list_empire_colour`, `list_alliance_colour`, `list_independent_colour`,
+  `list_influence_colour` and `list_states_colour` set its colours (RRGGBB); the defaults are the colours it had, the
+  emblem's colours are unchanged. The list's place and its box's cover were settings already: `list_x`, `list_top`,
+  `list_alpha`.
 
 ## 1.3.0
 

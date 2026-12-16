@@ -131,6 +131,7 @@ the file edworld writes: empty means the Saved Games folder, and the file then h
 |---|---|---|
 | `patch` | `1` | the jump panel: `0` off, `1` the emblem and the list, `2` a test frame showing where they go |
 | `list` | `1` | `0` = no factions list |
+| `list_source` | `2` | the line under EDSM's list: `1` = only its age, `0` = none; the list's place (`list_x`, `list_top`), its box's cover (`list_alpha`) and its colours (`list_*_colour`) in [doc/settings.md](settings.md) |
 | `edsm` | `1` | `0` = never ask EDSM (no list then without EHT) |
 | `compass` | `1` | `0` = no navballs; the game's compass is then not read at all |
 | `compass_spheres` | `1` | `0` = no spheres |
