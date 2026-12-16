@@ -5605,6 +5605,16 @@ namespace edworld
       if(not clouds.told)
         {
         clouds.told = true;
+        // the size of the game's frame constants' window against the rows the clouds read (aie1123's report, edworld
+        // PR #6): a game update that changes that size shows here; rows moved within the same size do not. The rows
+        // named are the ones clouds.hlsl and clouds3d.hlsl read
+        D3D11_BUFFER_DESC frame_desc{};
+        if(frame_b.buffer)
+          frame_b.buffer->GetDesc(&frame_desc);
+        std::uint64_t const frame_bytes{cb_window_bytes(frame_desc.ByteWidth, frame_b.first, frame_b.count)};
+        log_line("clouds: the frame constants (VS b1) {}, {} bytes ({} rows) in their window, {} read: the exposure "
+                 "at 90, the radius at 126, the projection at 269..272, the light's way at 290, its colour at 292",
+                 frame_b.buffer ? "bound" : "none", frame_bytes, frame_bytes / 16u, clouds_frame_rows);
         ID3D11DepthStencilState * depth{};
         UINT stencil{};
         ctx->OMGetDepthStencilState(&depth, &stencil);

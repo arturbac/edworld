@@ -759,6 +759,15 @@ auto main(int argc, char ** argv) -> int
                            ++failures;
                        }};
 
+  // Leucos A 3 e from 440 km, looking towards the limb: the view of aie1123's report (edworld PR #6). The frame
+  // constants are the test's own, so this checks the clouds seen in that view, not the game's layout of b1
+  scene_t const leucos{.name = "leucos_a3e_440km", .kind = atmosphere_kind_e::carbon_dioxide, .radius = 1255458.f,
+                       .eye = {1.f + 440000.f / 1255458.f, 0.f, 0.f}, .look = {0.6f, 0.f, 0.8f}, .aurora = false};
+  measure_t const leucos_m{measure(draw(g, leucos))};
+  std::printf("Leucos A 3 e from 440 km: cover %.5f, light %.5f\n", leucos_m.cover, leucos_m.light);
+  check(leucos_m.finite and leucos_m.cover > 0.0005 and leucos_m.light > 0.0,
+        "clouds seen over Leucos A 3 e from 440 km");
+
   for(kind_t const & k: kinds)
     {
     float const r{atmosphere_physics_table[static_cast<std::size_t>(k.kind) - 1u].radius_km * 1000.f};
