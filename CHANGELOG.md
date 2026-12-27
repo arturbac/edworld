@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
+The factions list under the jump panel: its source line and colours are settings, and it comes back for a system chosen
+again.
+
+- edloader 1.4.0 in the zip, as before.
 - The destination's factions list: a system chosen again after another one (or after none) gets it again; it could stay
   away until yet another system was chosen. EDSM's answer counts only for the choice it was asked for, and one that
   comes after Elite Help Tool's no longer replaces its list (edworld_eht).
