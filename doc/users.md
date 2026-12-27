@@ -155,7 +155,7 @@ the game runs.
 The spheres are a muted grey by default. Their colours (`RRGGBB` each, no `#`) and their brightness are
 settings: [settings.md](settings.md), the navballs.
 
-EDSM is asked once per new destination, with the system's id only.
+EDSM is asked at most once each time you choose another destination, with the system's id only.
 
 ## Clouds
 

@@ -161,7 +161,7 @@ None.
 
 | setting | default | range | what |
 |---|---|---|---|
-| `edsm` | `1` | 0, 1 | `1` = EDSM is asked for the destination's allegiance and factions, once per new destination, with the system's id only; `0` = never (no list then without EHT) |
+| `edsm` | `1` | 0, 1 | `1` = EDSM is asked for the destination's allegiance and factions, at most once each time another destination is chosen, with the system's id only; `0` = never (no list then without EHT) |
 | `list_alpha` | `0.65` | 0..1 (clamped) | how much the factions list's box covers what is behind it, `0` nothing to `1` all |
 | `patch` | `1` | 0, 1, 2 | `1` = the right superpower's emblem over the jump panel's wrong one, and the factions list; `2` = a test frame showing where they go; `0` = off |
 | `patch_x` | `1535` |  | the patch's centre on the panel's surface, x, in its pixels |

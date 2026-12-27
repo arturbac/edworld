@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The destination's factions list: a system chosen again after another one (or after none) gets it again; it could stay
+  away until yet another system was chosen. EDSM's answer counts only for the choice it was asked for, and one that
+  comes after Elite Help Tool's no longer replaces its list (edworld_eht).
 - At the shell's first draw the log tells the bytes (and rows) the frame constants' window (VS b1) holds against the
   rows the clouds read, and which rows those are: a game update that changes that size shows there. The render test
   draws Leucos A 3 e from 440 km, the view of aie1123's report on the game of 2026-12-08 (edworld PR #6, thanks), and

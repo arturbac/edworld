@@ -1,9 +1,10 @@
 // edworld — Status.json says whether a jump is charging and to which system; EHT's `target` (edworld_eht only)
-// or EDSM says whose system it is. Only the destination's id goes out (api-system-v1/factions?systemId64=), once per
-// new destination.
+// or EDSM says whose system it is. Only the destination's id goes out (api-system-v1/factions?systemId64=), at most
+// once each time another destination is chosen.
 #include "game_state.h"
 
 #include "compass_math.h"
+#include "destination_track.h"
 #include "edworld_share.h"
 
 #include "runtime.h"
@@ -34,17 +35,29 @@ namespace edworld
     std::atomic<bool> charging{};
     std::atomic<std::uint64_t> destination{};
     std::atomic<std::uint8_t> allegiance{};
-    // the list is written by the state thread, read by the patch on the render thread
+    // the list is written by the state thread and EDSM's, read by the patch on the render thread; the track and every
+    // store of the destination, the allegiance and the list under the one lock, so an answer is checked and stored at once
     SRWLOCK list_lock = SRWLOCK_INIT;
     faction_list_t list{};
+    destination_track_t track{};
     SRWLOCK flight_lock = SRWLOCK_INIT;
     flight_t flight_now{};
     ULONGLONG last_fix_ms{};  ///< when the last fix that differed was read (the state thread's own)
 
-    auto set_list(faction_list_t const & value) -> void
+    ///\brief the destination Status.json names; another one starts with no allegiance and no list
+    auto choose_destination(std::uint64_t dest) -> void
       {
+      // the state thread alone writes the track, so it compares without the lock
+      if(dest == track.system)
+        return;
       exclusive_lock_t const hold{list_lock};
-      list = value;
+      if(not track.choose(dest))
+        return;
+      // the allegiance goes before the destination changes: the render thread reads them without the lock
+      allegiance.store(static_cast<std::uint8_t>(allegiance_e::unknown));
+      destination.store(dest);
+      list = faction_list_t{};
+      list.system = dest;
       }
 
     ///\brief the whole file, empty when it cannot be read. Windows' own calls, not the CRT's streams: the state thread
@@ -445,23 +458,21 @@ namespace edworld
       flight_now = last;
       }
 
-    // the EDSM request's thread (D13): the destination and whether the data source's allegiance stands, from the state
-    // thread, which starts no other while edsm_busy (cleared when the thread ends)
+    // the EDSM request's thread (D13): its question from the state thread, which starts no other while edsm_busy
+    // (cleared when the thread ends)
     std::atomic<bool> edsm_busy{};
-    std::uint64_t edsm_dest{};
-    bool edsm_keep_allegiance{};
+    edsm_question_t edsm_question{};
 
     auto edsm_body(void *) -> DWORD
       {
-      std::uint64_t const dest{edsm_dest};
+      edsm_question_t const question{edsm_question};
+      std::uint64_t const dest{question.system};
       std::string const body{edsm_factions(dest)};
       auto const controlling{body.find("\"controllingFaction\"")};
       std::string_view const name{
         controlling == std::string::npos ? std::string_view{} : string_after(body, "\"allegiance\"", controlling)
       };
       allegiance_e const a{to_allegiance(name)};
-      if(dest == destination.load() and not edsm_keep_allegiance)
-        allegiance.store(static_cast<std::uint8_t>(a));
       faction_list_t from_edsm{};
       bool parsed{};
       try
@@ -472,16 +483,21 @@ namespace edworld
         {
         log_line("edsm: the answer for {} could not be read ({})", static_cast<unsigned long long>(dest), e.what());
         }
-      if(parsed)
+      edsm_use_t use{};
         {
-        // under the list's lock: a destination chosen meanwhile has cleared the list after storing itself, so the
-        // answer for the old one never lands over the new one's
+        // checked and stored under one hold of the lock: the destination may have changed since the question, and the
+        // data source may have answered it. A failed answer names no allegiance and leaves the one there is
         exclusive_lock_t const hold{list_lock};
-        if(dest == destination.load())
+        use = track.use_of(question);
+        if(use.allegiance and a != allegiance_e::unknown)
+          allegiance.store(static_cast<std::uint8_t>(a));
+        if(use.list and parsed)
           list = from_edsm;
         }
-      log_line("edsm: {} -> {}, {} faction(s){} ({} bytes)", static_cast<unsigned long long>(dest), allegiance_name(a),
-               from_edsm.count, parsed ? "" : ", answer not read", body.size());
+      log_line("edsm: {} -> {}, {} faction(s){} ({} bytes){}", static_cast<unsigned long long>(dest), allegiance_name(a),
+               from_edsm.count, parsed ? "" : ", answer not read", body.size(),
+               use.list ? (use.allegiance ? "" : ", the allegiance not used: the data source knows it")
+                        : ", not used: the destination changed or the data source answered");
       return 0;
       }
 
@@ -490,13 +506,9 @@ namespace edworld
       test_fault("thread");  // tools/test.sh: EDWORLD_TEST_FAULT=thread
       std::wstring const path{status_path()};
       log_line("state: polling {}", wide(path));
-      std::uint64_t asked{};
       bool last_charging{};
-      std::uint64_t target_dest{};
+      std::uint32_t timed_choice{};  ///< the choice of a destination target_since was taken at
       DWORD target_since{};
-      bool target_answered{};
-      bool target_known{};
-      bool target_listed{};
       flight_t last_fix{};
 #if defined(EDWORLD_EHT)
       std::string dump_seen;  // the data source's dump counter as last read; its change asks for a whole frame
@@ -550,67 +562,66 @@ namespace edworld
           std::uint64_t const dest{
             dest_at == std::string::npos ? 0 : number_after(text, "\"System\"", dest_at, have_dest)
           };
-          if(have_dest and dest != destination.load())
-            {
-            destination.store(dest);
-            allegiance.store(static_cast<std::uint8_t>(allegiance_e::unknown));
-            faction_list_t none{};
-            none.system = dest;
-            set_list(none);
-            }
+          // a system's number cut short would be another destination
+          if(complete and have_dest)
+            choose_destination(dest);
           if(now_charging != last_charging)
             {
             last_charging = now_charging;
             log_line("state: charging {}, destination {}", now_charging ? "on" : "off", static_cast<unsigned long long>(destination.load()));
             }
           }
-        std::uint64_t const dest{destination.load()};
+        // this thread alone writes the track (EDSM's reads it), so it reads it without the lock
+        std::uint64_t const dest{track.system};
         // the data source first: when it knows the destination, it is the answer; when it says it does not,
         // or says nothing of this destination for two seconds, EDSM is asked
-        if(dest != target_dest)
+        if(track.choice != timed_choice)
           {
-          target_dest = dest;
+          timed_choice = track.choice;
           target_since = GetTickCount();
-          target_answered = false;
           }
         target_t t{};
         std::uint32_t copied{};
         bool const have_target{read_target(t, copied)};
-        if(dest and have_target and t.system_address == dest and not target_answered)
+        if(dest and have_target and t.system_address == dest and not track.answered)
           {
-          target_answered = true;
-          target_known = t.known != 0u;
-          target_listed = false;
           if(t.known)
             {
             allegiance_e const a{t.allegiance <= 5 ? static_cast<allegiance_e>(t.allegiance) : allegiance_e::unknown};
-            allegiance.store(static_cast<std::uint8_t>(a));
             faction_list_t const from_source{list_from_target(t, copied)};
-            target_listed = from_source.source == list_source_e::data_source;
-            if(target_listed)
+            bool const listed{from_source.source == list_source_e::data_source};
               {
-              set_list(from_source);
-              asked = dest;  // no EDSM for it
+              exclusive_lock_t const hold{list_lock};
+              track.source_says(true, listed);
+              allegiance.store(static_cast<std::uint8_t>(a));
+              if(listed)
+                list = from_source;
               }
             log_line("state: {} ({:.64}) -> {}, from the data source; factions {}", static_cast<unsigned long long>(dest),
-                     t.name, allegiance_name(a), target_listed ? "listed by it" : "not known to it, EDSM asked for them");
+                     t.name, allegiance_name(a), listed ? "listed by it" : "not known to it, EDSM asked for them");
             }
           else
+            {
+              {
+              exclusive_lock_t const hold{list_lock};
+              track.source_says(false, false);
+              }
             log_line("state: {} ({:.64}) unknown to the data source", static_cast<unsigned long long>(dest), t.name);
+            }
           }
-        bool const source_silent{not have_target or (not target_answered and GetTickCount() - target_since > 2000)};
-        // the list comes from one source whole: what the data source does not list, EDSM lists, the emblem stays the
+        // the list comes from one source whole: what the data source does not list, EDSM lists, the allegiance stays the
         // data source's when it knows the system
-        bool const source_lacks{target_answered and t.system_address == dest and not target_listed};
+        bool const wants_edsm{track.wants_edsm(have_target, GetTickCount() - target_since > 2000)};
         // asked on a thread of its own: this one goes on reading Status.json while EDSM answers (D13, 2026-11-18: the
         // charge, the flight and the destination's place stood for the seconds of the request before); one at a time,
         // a destination chosen meanwhile is asked once the answer is in
-        if(dest and dest != asked and start_fields().edsm and (source_silent or source_lacks) and not edsm_busy.load())
+        if(wants_edsm and start_fields().edsm and not edsm_busy.load())
           {
-          asked = dest;
+            {
+            exclusive_lock_t const hold{list_lock};
+            edsm_question = track.ask();
+            }
           edsm_busy.store(true);
-          edsm_dest = dest;
-          edsm_keep_allegiance = target_answered and target_known;
           // busy cleared after the guard, a fault in the request included
           auto const edsm_thread{[](LPVOID) -> DWORD
                                  {

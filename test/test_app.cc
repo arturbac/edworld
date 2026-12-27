@@ -23,6 +23,7 @@
 #include "../src/atmosphere_planets.h"
 #include "../src/aurora.h"
 #include "../src/compass_math.h"
+#include "../src/destination_track.h"
 #include "../src/edworld_share.h"
 #include "../src/faction_list.h"
 #include "../src/fits.h"
@@ -2028,6 +2029,72 @@ int main()
   edworld::faction_list_t bad{};
   check(not edworld::list_from_edsm("{\"factions\":[", 1ull, bad) and not edworld::list_from_edsm("", 1ull, bad), "a broken answer is no list");
   check(edworld::list_from_edsm("[]", 1ull, bad) == false and edworld::list_from_edsm("{}", 1ull, bad) and bad.count == 0, "no factions, empty list");
+  }
+
+  // whose answer counts for the destination (pure rules, src/destination_track.h)
+  {
+  using edworld::destination_track_t;
+  using edworld::edsm_question_t;
+  using edworld::edsm_use_t;
+  constexpr std::uint64_t a{1u};
+  constexpr std::uint64_t b{2u};
+  destination_track_t none{};
+  check(not none.choose(0u) and not none.wants_edsm(false, true), "destination: none chosen, EDSM not asked");
+
+  destination_track_t alone{};
+  check(alone.choose(a) and alone.wants_edsm(false, false), "destination: with no data source EDSM is asked at once");
+  edsm_question_t const first{alone.ask()};
+  check(not alone.choose(a) and not alone.wants_edsm(false, true), "destination: EDSM asked once while the destination stays");
+  check(alone.use_of(first) == edsm_use_t{.allegiance = true, .list = true}, "destination: EDSM's answer counts, allegiance and list");
+  bool const to_b{alone.choose(b)};
+  check(to_b and alone.use_of(first) == edsm_use_t{}, "destination: an answer for the system before counts for nothing");
+  bool const back{alone.choose(a)};
+  check(back and alone.wants_edsm(false, false), "destination: a system chosen again is asked for again");
+  check(alone.use_of(first) == edsm_use_t{}, "destination: the first choice's answer does not count for the second one of the same system");
+  check(alone.use_of(alone.ask()) == edsm_use_t{.allegiance = true, .list = true}, "destination: the second choice's own answer counts");
+  bool const given_up{alone.choose(0u)};
+  check(given_up and not alone.wants_edsm(false, true) and alone.choose(a) and alone.wants_edsm(false, false),
+        "destination: given up and chosen again, asked for again");
+
+  destination_track_t late{};
+  bool const waits{late.choose(a) and not late.wants_edsm(true, false)};
+  check(waits and late.wants_edsm(true, true), "destination: EDSM waits for the data source's time to pass");
+  edsm_question_t const slow{late.ask()};
+  late.source_says(true, true);
+  check(late.use_of(slow) == edsm_use_t{}, "destination: a late EDSM leaves what the data source said meanwhile");
+
+  destination_track_t late_part{};
+  bool const late_part_chosen{late_part.choose(a)};
+  edsm_question_t const slow_part{late_part.ask()};
+  late_part.source_says(true, false);
+  check(late_part_chosen and late_part.use_of(slow_part) == edsm_use_t{.allegiance = false, .list = true} and not late_part.wants_edsm(true, true),
+        "destination: known without factions while EDSM is asked: its list counts, its allegiance does not, no second question");
+
+  destination_track_t late_unknown{};
+  bool const late_unknown_chosen{late_unknown.choose(a)};
+  edsm_question_t const slow_unknown{late_unknown.ask()};
+  late_unknown.source_says(false, false);
+  check(late_unknown_chosen and late_unknown.use_of(slow_unknown) == edsm_use_t{.allegiance = true, .list = true}
+          and not late_unknown.wants_edsm(true, true),
+        "destination: not known to the data source while EDSM is asked: EDSM's answer counts whole, no second question");
+
+  destination_track_t listed{};
+  bool const chosen{listed.choose(a)};
+  listed.source_says(true, true);
+  check(chosen and not listed.wants_edsm(true, true) and not listed.wants_edsm(false, true),
+        "destination: what the data source lists EDSM is not asked for");
+
+  destination_track_t part{};
+  bool const part_chosen{part.choose(a)};
+  part.source_says(true, false);
+  check(part_chosen and part.wants_edsm(true, false) and part.use_of(part.ask()) == edsm_use_t{.allegiance = false, .list = true},
+        "destination: a system known without factions takes EDSM's list and keeps the data source's allegiance");
+
+  destination_track_t unknown{};
+  bool const unknown_chosen{unknown.choose(a)};
+  unknown.source_says(false, false);
+  check(unknown_chosen and unknown.wants_edsm(true, false) and unknown.use_of(unknown.ask()) == edsm_use_t{.allegiance = true, .list = true},
+        "destination: a system the data source does not know is EDSM's whole");
   }
 
   // tools/test.sh's cases of the ini: the file stays as the script left it, edworld only starts
